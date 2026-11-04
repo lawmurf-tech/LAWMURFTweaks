@@ -1,0 +1,8 @@
+changelog:
+  categories:
+    - title: Performance and modes
+      labels: [performance, enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Other changes
+      labels: ['*']

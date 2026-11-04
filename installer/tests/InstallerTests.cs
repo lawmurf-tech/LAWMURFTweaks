@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+using Lawmurf.Setup;
+
+internal static class InstallerTests
+{
+    private static int checks;
+    private static string fixtures;
+    private static void Check(bool value, string message) { checks++; if (!value) throw new Exception("FAIL: " + message); }
+    private static void Throws<T>(Action action, string message) where T : Exception { try { action(); } catch (T) { checks++; return; } throw new Exception("FAIL: " + message); }
+    public static int Main()
+    {
+        fixtures = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fixtures", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)); Directory.CreateDirectory(fixtures);
+        try { PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures); return 0; }
+        catch (Exception e) { Console.Error.WriteLine(e); return 1; }
+    }
+    private static VerifiedPayload Payload(string content = "release")
+    {
+        string json; byte[] zip = Archive(InstallIdentity.PayloadNames.ToDictionary(n => n, n => Encoding.UTF8.GetBytes(n + ":" + content)), out json); return new VerifiedPayload(zip, json);
+    }
+    private static byte[] Archive(Dictionary<string, byte[]> files, out string manifest)
+    {
+        var data = new PayloadManifest { ProductId = InstallIdentity.ProductId, Version = InstallIdentity.Version, Files = files.Select(p => new PayloadFile { Name = p.Key, Length = p.Value.Length, Sha256 = InstallSafety.Hash(p.Value) }).ToList() };
+        manifest = new JavaScriptSerializer().Serialize(data);
+        using (var stream = new MemoryStream())
+        {
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true)) foreach (var file in files) { using (var output = zip.CreateEntry(file.Key).Open()) output.Write(file.Value, 0, file.Value.Length); }
+            return stream.ToArray();
+        }
+    }
+    private static void PayloadChecks()
+    {
+        var payload = Payload(); Check(payload.Files.Count == 3 && payload.Bytes > 0, "verified payload contains exactly three app files");
+        string target = Path.Combine(fixtures, "extracted"); payload.Extract(target);
+        Check(Directory.GetFiles(target).Select(Path.GetFileName).OrderBy(n => n).SequenceEqual(InstallIdentity.PayloadNames.OrderBy(n => n)), "safe extraction writes only the allowlisted payload files");
+        Throws<IOException>(() => payload.Extract(target), "extraction refuses a nonempty target");
+        foreach (string bad in new[] { "../outside.exe", "Data/settings.json", "LawmurfTweaks.exe/child", "readme.md", "C:\\outside.exe" })
+        {
+            var files = InstallIdentity.PayloadNames.ToDictionary(n => n, n => new byte[] { 1, 2 }); files.Remove("README.md"); files[bad] = new byte[] { 3 };
+            string manifest; byte[] zip = Archive(files, out manifest); Throws<InvalidDataException>(() => new VerifiedPayload(zip, manifest), "payload rejects unexpected/traversal entry: " + bad);
+        }
+        string original; byte[] valid = Archive(InstallIdentity.PayloadNames.ToDictionary(n => n, n => new byte[] { 1, 2, 3 }), out original);
+        var altered = new JavaScriptSerializer().Deserialize<PayloadManifest>(original); altered.Files[0].Sha256 = new string('0', 64);
+        Throws<InvalidDataException>(() => new VerifiedPayload(valid, new JavaScriptSerializer().Serialize(altered)), "payload checks actual SHA256 before extraction");
+        altered = new JavaScriptSerializer().Deserialize<PayloadManifest>(original); altered.ProductId = "OtherApp";
+        Throws<InvalidDataException>(() => new VerifiedPayload(valid, new JavaScriptSerializer().Serialize(altered)), "payload refuses a different product");
+        altered = new JavaScriptSerializer().Deserialize<PayloadManifest>(original); altered.Version = "1.5.0";
+        Throws<InvalidDataException>(() => new VerifiedPayload(valid, new JavaScriptSerializer().Serialize(altered)), "setup does not accept a mismatched release version");
+        altered = new JavaScriptSerializer().Deserialize<PayloadManifest>(original); altered.Files[1].Length++;
+        Throws<InvalidDataException>(() => new VerifiedPayload(valid, new JavaScriptSerializer().Serialize(altered)), "payload length must match the manifest");
+    }
+    private static void PathChecks()
+    {
+        string parent = Path.Combine(fixtures, "paths"), root = Path.Combine(parent, "LawmurfTweaks");
+        Check(InstallSafety.Root(root, parent) == root, "dedicated root is accepted");
+        foreach (string wrong in new[] { parent, Path.Combine(parent, "OtherApp"), Path.Combine(parent, "LawmurfTweaks", "Data"), Path.Combine(parent, "LawmurfTweaks-old") })
+            Throws<InvalidDataException>(() => InstallSafety.Root(wrong, parent), "changes outside the dedicated installation directory are rejected");
+        Throws<InvalidDataException>(() => InstallSafety.Full("relative-path"), "relative install locations are rejected");
+        foreach (string wrong in new[] { "..\\README.md", "Data", "settings.json", "C:\\README.md" }) Throws<InvalidDataException>(() => InstallSafety.Owned(root, wrong), "only explicitly owned file names are addressable");
+        var platform = new FakeIntegration(); Directory.CreateDirectory(root); File.WriteAllText(Path.Combine(root, "personal.txt"), "keep");
+        var engine = new InstallEngine(root, parent, platform);
+        Throws<IOException>(() => engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "an unrecognised nonempty installation directory is never overwritten");
+        Check(File.ReadAllText(Path.Combine(root, "personal.txt")) == "keep" && platform.Captures == 0, "unrecognised files are preserved before integration changes");
+    }
+    private static void InstallChecks()
+    {
+        var f = new Fixture("install"); var first = Payload("first"); f.Engine.Install(first, new byte[] { 8, 9 }, new InstallChoices { StartMenu = true, Desktop = true }, m => { });
+        Check(f.Platform.Registered && f.Platform.Closed == 1, "installation checks graceful app exit before registration");
+        Check(InstallIdentity.OwnedNames.All(n => File.Exists(Path.Combine(f.Root, n))), "installation writes payload, owned uninstaller, marker and receipt");
+        var receipt = f.Engine.ReadReceipt(); Check(receipt.ProductId == InstallIdentity.ProductId && receipt.Version == InstallIdentity.Version && receipt.StartMenu && receipt.Desktop, "receipt identifies version, owner and shortcut choices");
+        foreach (var file in receipt.Files) Check(file.Sha256 == InstallSafety.Hash(File.ReadAllBytes(Path.Combine(f.Root, file.Name))), "receipt records installed file bytes: " + file.Name);
+        string data = Path.Combine(f.Root, "Data"); Directory.CreateDirectory(data); File.WriteAllText(Path.Combine(data, "boost-journal.json"), "pending recovery"); File.WriteAllText(Path.Combine(f.Root, "notes.txt"), "personal note");
+        string outsideData = Path.Combine(f.Parent, "userdata", "settings.json"); Directory.CreateDirectory(Path.GetDirectoryName(outsideData)); File.WriteAllText(outsideData, "prefs");
+        f.Engine.Install(Payload("update"), new byte[] { 9, 10 }, new InstallChoices { StartMenu = false, Desktop = false }, m => { });
+        Check(File.ReadAllText(Path.Combine(f.Root, "LawmurfTweaks.exe")).EndsWith(":update"), "an owned installation can be updated");
+        Check(File.ReadAllText(Path.Combine(data, "boost-journal.json")) == "pending recovery" && File.ReadAllText(outsideData) == "prefs" && File.ReadAllText(Path.Combine(f.Root, "notes.txt")) == "personal note", "upgrade preserves recovery records and all unowned data");
+        Check(!Directory.EnumerateDirectories(f.Parent, ".LawmurfTweaks-stage-*").Any(), "successful commit cleans only its staging files");
+        string receiptPath = Path.Combine(f.Root, InstallIdentity.ReceiptFile); var next = f.Engine.ReadReceipt(); next.Version = "2.0.0"; File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(next));
+        Throws<IOException>(() => f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "setup refuses to downgrade a newer installed release");
+        next.Directory = Path.Combine(f.Parent, "AnotherApp"); File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(next));
+        Throws<InvalidDataException>(() => f.Engine.Uninstall(m => { }), "tampered receipt paths cannot authorize file removal");
+    }
+    private static void JunctionChecks()
+    {
+        string parent = Path.Combine(fixtures, "junction-check"), target = Path.Combine(fixtures, "junction-target"), link = Path.Combine(parent, "LawmurfTweaks");
+        Directory.CreateDirectory(parent); Directory.CreateDirectory(target); string personal = Path.Combine(target, "personal.txt"); File.WriteAllText(personal, "preserve target");
+        string script = "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\ntry { New-Item -ItemType Junction -Path '" + link.Replace("'", "''") + "' -Target '" + target.Replace("'", "''") + "' | Out-Null } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }";
+        var info = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script))) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+        using (var process = Process.Start(info))
+        {
+            if (!process.WaitForExit(10000)) throw new IOException("The isolated junction fixture helper did not finish.");
+            if (process.ExitCode != 0)
+            {
+                Console.WriteLine("SKIPPED junction capability fixture: " + process.StandardError.ReadToEnd().Trim()); return;
+            }
+        }
+        try
+        {
+            Check((File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0, "isolated safety fixture contains a real Windows junction");
+            Throws<IOException>(() => InstallSafety.Root(link, parent), "a junction installation root is rejected before any file operation");
+            Throws<IOException>(() => new InstallEngine(link, parent, new FakeIntegration()), "the installation engine refuses a junction target");
+            Check(File.ReadAllText(personal) == "preserve target", "junction rejection preserves the target's existing data");
+        }
+        finally
+        {
+            string fullLink = Path.GetFullPath(link), fixturePrefix = Path.GetFullPath(fixtures) + Path.DirectorySeparatorChar;
+            if (!fullLink.StartsWith(fixturePrefix, StringComparison.OrdinalIgnoreCase) || (File.GetAttributes(fullLink) & FileAttributes.ReparsePoint) == 0) throw new IOException("Refusing unsafe junction fixture cleanup.");
+            Directory.Delete(fullLink, false);
+        }
+        Check(File.ReadAllText(personal) == "preserve target" && Directory.Exists(target), "nonrecursive fixture cleanup removes only the junction leaf");
+    }
+    private static void FailureChecks()
+    {
+        var f = new Fixture("failed-new"); f.Platform.FailRegister = true;
+        Throws<IOException>(() => f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "registration failure reports an install failure");
+        Check(!Directory.Exists(f.Root) && !f.Platform.Registered && f.Platform.Restores == 1, "failed first install rolls back files and integration state");
+        Check(!f.Platform.StartMenu && !f.Platform.Desktop && f.Platform.Version == null, "failed first registration leaves no newly created shortcut or release metadata");
+        f = new Fixture("failed-update"); f.Engine.Install(Payload("baseline"), new byte[] { 1, 2 }, new InstallChoices { StartMenu = false, Desktop = true }, m => { }); var baseline = InstallIdentity.OwnedNames.ToDictionary(n => n, n => File.ReadAllBytes(Path.Combine(f.Root, n)));
+        f.Platform.FailRegister = true;
+        Throws<IOException>(() => f.Engine.Install(Payload("new"), new byte[] { 3, 4 }, new InstallChoices(), m => { }), "failed update is reported");
+        Check(baseline.All(p => File.ReadAllBytes(Path.Combine(f.Root, p.Key)).SequenceEqual(p.Value)) && f.Platform.Registered, "failed update restores every owned original byte and prior registration");
+        Check(!f.Platform.StartMenu && f.Platform.Desktop && f.Platform.Version == InstallIdentity.Version, "failed update restores previous shortcut choices and registration version after partial changes");
+        f = new Fixture("refused-shutdown"); f.Platform.FailClose = true;
+        Throws<IOException>(() => f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "refused graceful shutdown blocks installation");
+        Check(!Directory.Exists(f.Root) && f.Platform.Captures == 0 && !f.Platform.Registered, "a running app causes no staging, registration or file changes");
+    }
+    private static void UninstallChecks()
+    {
+        var f = new Fixture("uninstall"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { });
+        Directory.CreateDirectory(Path.Combine(f.Root, "Data")); string journal = Path.Combine(f.Root, "Data", "boost-journal.json"); File.WriteAllText(journal, "keep recovery"); File.WriteAllText(Path.Combine(f.Root, "notes.txt"), "keep note");
+        f.Engine.Uninstall(m => { });
+        Check(InstallIdentity.OwnedNames.All(n => !File.Exists(Path.Combine(f.Root, n))) && !f.Platform.Registered, "uninstall removes exactly its owned files and app integration");
+        Check(File.ReadAllText(journal) == "keep recovery" && File.ReadAllText(Path.Combine(f.Root, "notes.txt")) == "keep note", "uninstall keeps recovery, user files and the nonempty directory");
+        Throws<IOException>(() => f.Engine.Uninstall(m => { }), "a second uninstall cannot remove unowned leftovers");
+        f = new Fixture("uninstall-clean"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }); f.Engine.Uninstall(m => { }); Check(!Directory.Exists(f.Root), "an empty installation directory is removed without recursive deletion");
+        f = new Fixture("uninstall-failed"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices { StartMenu = true, Desktop = true }, m => { }); f.Platform.FailRemove = true;
+        Throws<IOException>(() => f.Engine.Uninstall(m => { }), "failed integration removal reports an uninstall failure");
+        Check(f.Platform.Registered && f.Engine.ReadReceipt() != null && InstallIdentity.OwnedNames.All(n => File.Exists(Path.Combine(f.Root, n))), "failed uninstall restores registration and leaves a valid installation");
+        Check(f.Platform.StartMenu && f.Platform.Desktop && f.Platform.Version == InstallIdentity.Version, "failed uninstall restores shortcuts and release metadata after partial integration removal");
+        f.Platform.FailRemove = false; f.Platform.FailClose = true;
+        Throws<IOException>(() => f.Engine.Uninstall(m => { }), "pending running-app restoration blocks removal");
+        Check(f.Engine.ReadReceipt() != null && f.Platform.Registered, "refused shutdown leaves app and registration intact");
+    }
+    private static void RegistrationRules()
+    {
+        string app = Path.Combine(fixtures, "Programs", "LawmurfTweaks", "LawmurfTweaks.exe");
+        Check(WindowsIntegration.CommandTargets("\"" + app + "\" --startup --background", app), "startup removal recognizes the quoted installed app command");
+        Check(!WindowsIntegration.CommandTargets("\"" + app + ".other\" --startup", app), "startup removal rejects prefix lookalikes");
+        Check(!WindowsIntegration.CommandTargets("\"" + Path.Combine(fixtures, "portable", "LawmurfTweaks.exe") + "\" --startup", app), "uninstall leaves startup entries for a different portable app untouched");
+        Check(!WindowsIntegration.CommandTargets("\"unterminated", app) && !WindowsIntegration.CommandTargets("", app), "malformed startup commands are not removed");
+    }
+    private sealed class Fixture
+    {
+        public string Parent, Root; public FakeIntegration Platform; public InstallEngine Engine;
+        public Fixture(string name) { Parent = Path.Combine(fixtures, name); Root = Path.Combine(Parent, "LawmurfTweaks"); Platform = new FakeIntegration(); Engine = new InstallEngine(Root, Parent, Platform); }
+    }
+    private sealed class FakeIntegration : IInstallIntegration
+    {
+        private sealed class State { public bool Registered, StartMenu, Desktop; public string Version; }
+        public bool Registered, StartMenu, Desktop, FailRegister, FailRemove, FailClose; public string Version; public int Captures, Restores, Closed;
+        public object Capture(string root) { Captures++; return new State { Registered = Registered, StartMenu = StartMenu, Desktop = Desktop, Version = Version }; }
+        public void Register(string root, string version, InstallChoices choices, long bytes) { Registered = true; StartMenu = choices.StartMenu; Desktop = choices.Desktop; Version = version; if (FailRegister) throw new IOException("simulated registration failure"); }
+        public void Remove(string root) { Registered = StartMenu = Desktop = false; Version = null; if (FailRemove) throw new IOException("simulated removal failure"); }
+        public void Restore(string root, object value) { Restores++; var state = (State)value; Registered = state.Registered; StartMenu = state.StartMenu; Desktop = state.Desktop; Version = state.Version; }
+        public void EnsureAppClosed(string root) { Closed++; if (FailClose) throw new IOException("simulated pending app restoration"); }
+    }
+}

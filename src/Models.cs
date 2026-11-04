@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+
+namespace LawmurfTweaks
+{
+    public sealed class Preferences
+    {
+        public bool AutoBoost { get; set; }
+        public bool HighPerformance { get; set; }
+        public bool PrioritiseGame { get; set; }
+        public bool PreventEfficiencyThrottling { get; set; }
+        public List<string> BackgroundApps { get; set; }
+        public bool UnparkCores { get; set; }
+        public bool DisableCpuIdle { get; set; }
+        public bool SuspendApps { get; set; }
+        public bool TrackBackgroundApps { get; set; }
+        public bool BackgroundOnly { get; set; }
+        public string BoostMode { get; set; }
+        public bool TrimWorkingSets { get; set; }
+        public bool SuspendExplorer { get; set; }
+        public bool GameDesktop { get; set; }
+        public bool BlockWindowsKey { get; set; }
+        public bool DisableStickyKeys { get; set; }
+        public bool DisableFilterShortcut { get; set; }
+        public bool DisableToggleShortcut { get; set; }
+        public bool DisableMouseAcceleration { get; set; }
+        public bool ClearClipboard { get; set; }
+        public bool PauseUpdates { get; set; }
+        public List<string> Services { get; set; }
+        public Preferences() { HighPerformance = true; BlockWindowsKey = true; PrioritiseGame = false; BackgroundApps = new List<string>(); Services = new List<string>(); }
+        public void Normalize() { if (BackgroundApps == null) BackgroundApps = new List<string>(); if (Services == null) Services = new List<string>(); }
+        public bool HasPowerTweaks { get { return UnparkCores || DisableCpuIdle; } }
+    }
+    public sealed class Game
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Platform { get; set; }
+        public string Executable { get; set; }
+        public string LaunchUri { get; set; }
+        public bool Favourite { get; set; }
+        public double PlaySeconds { get; set; }
+        public DateTime? LastPlayed { get; set; }
+        public string ProcessName { get { return String.IsNullOrEmpty(Executable) ? "" : System.IO.Path.GetFileNameWithoutExtension(Executable); } }
+    }
+    public sealed class AppDesktopPreferences
+    {
+        public bool RunInBackground { get; set; }
+        public bool StartWithWindows { get; set; }
+        public bool StartMinimized { get; set; }
+        public AppDesktopPreferences() { RunInBackground = true; }
+        public void Normalize() { if (!RunInBackground) StartMinimized = false; }
+    }
+    public sealed class AppData
+    {
+        public bool SetupCompleted { get; set; }
+        public bool ModesConfigured { get; set; }
+        public string BoostMode { get; set; }
+        public AppDesktopPreferences Desktop { get; set; }
+        public bool AutomaticGameProfiles { get; set; }
+        public Preferences Preferences { get; set; }
+        public List<Game> Games { get; set; }
+        public List<Session> Sessions { get; set; }
+        public AppData() { BoostMode = BoostModes.Performance; Desktop = new AppDesktopPreferences(); AutomaticGameProfiles = true; Preferences = new Preferences(); Games = new List<Game>(); Sessions = new List<Session>(); }
+    }
+    public sealed class Session
+    {
+        public DateTime StartedUtc { get; set; }
+        public double Seconds { get; set; }
+        public string Game { get; set; }
+        public bool Boosted { get; set; }
+        public double AverageCpu { get; set; }
+        public double PeakMemoryMb { get; set; }
+    }
+    public sealed class PriorityChange
+    {
+        public int Pid { get; set; }
+        public long StartTicks { get; set; }
+        public string Name { get; set; }
+        public int Original { get; set; }
+        public int Applied { get; set; }
+    }
+    public sealed class BoostJournal
+    {
+        public string Generation { get; set; }
+        public string OriginalPowerScheme { get; set; }
+        public string AppliedPowerScheme { get; set; }
+        public List<PriorityChange> Processes { get; set; }
+        public DateTime StartedUtc { get; set; }
+        public List<TweakChange> Tweaks { get; set; }
+        public Preferences Options { get; set; }
+        public BoostJournal() { Processes = new List<PriorityChange>(); Tweaks = new List<TweakChange>(); }
+    }
+    public sealed class TweakChange
+    {
+        public string Key { get; set; }
+        public string Argument { get; set; }
+        public string Original { get; set; }
+        public string Applied { get; set; }
+        public bool Existed { get; set; }
+        public int ValueKind { get; set; }
+        public int Pid { get; set; }
+        public long StartTicks { get; set; }
+        public long WindowHandle { get; set; }
+        public bool ApplyCompleted { get; set; }
+        public bool NoChange { get; set; }
+    }
+    public sealed class PlanRequest
+    {
+        public string Target { get; set; }
+        public bool HighPerformance { get; set; }
+        public bool UnparkCores { get; set; }
+        public bool DisableCpuIdle { get; set; }
+    }
+    public sealed class Sample
+    {
+        public DateTime TimeUtc { get; set; }
+        public double Cpu { get; set; }
+        public double MemoryPercent { get; set; }
+        public double UsedMemoryMb { get; set; }
+        public double TotalMemoryMb { get; set; }
+        public double DiskPercent { get; set; }
+        public double DiskFreeGb { get; set; }
+        public double DiskTotalGb { get; set; }
+        public double DownloadKb { get; set; }
+        public double UploadKb { get; set; }
+    }
+    public sealed class AppProcess
+    {
+        public string Name { get; set; }
+        public int Count { get; set; }
+        public double MemoryMb { get; set; }
+    }
+    public sealed class CleanRoot
+    {
+        public string Name { get; set; }
+        public string Path { get; set; }
+        public int AgeHours { get; set; }
+    }
+    public sealed class CleanFile
+    {
+        public string Path { get; set; }
+        public string Category { get; set; }
+        public long Bytes { get; set; }
+        public DateTime LastWriteUtc { get; set; }
+    }
+    public sealed class CleanResult
+    {
+        public int Removed { get; set; }
+        public int Skipped { get; set; }
+        public long Bytes { get; set; }
+    }
+    public sealed class ProfileBackup
+    {
+        public string OriginalPath { get; set; }
+        public string BackupPath { get; set; }
+        public string AppliedHash { get; set; }
+        public string Preset { get; set; }
+        public DateTime CreatedUtc { get; set; }
+        public bool Restored { get; set; }
+    }
+}

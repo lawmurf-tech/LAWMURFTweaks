@@ -1,0 +1,17 @@
+/release/
+/dist/
+/tests/artifacts/
+/tests/ui-data/
+/tests/ui-data*/
+Data/
+*.exe
+/tests/*.exe
+*.tmp
+*.log
+/installer/artifacts/
+.vs/
+*.user
+*.pfx
+*.p12
+*.key
+.env

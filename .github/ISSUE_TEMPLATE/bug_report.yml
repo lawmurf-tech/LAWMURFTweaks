@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a reproducible app or installer issue
+body:
+  - type: input
+    id: version
+    attributes:
+      label: App version and Windows version
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Boost mode
+      options: [Ultimate performance, Performance, Open, Manual, Installer]
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps, expected behaviour and actual behaviour
+      description: Include the game name if relevant. Remove personal paths and private information from diagnostics.
+    validations:
+      required: true
+  - type: textarea
+    id: recovery
+    attributes:
+      label: Restoration and Activity details
+      description: Did Restore finish? Do not upload settings or recovery journals containing private paths.

@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using Microsoft.Win32;
+
+namespace LawmurfTweaks
+{
+    public sealed partial class AppWindow
+    {
+        private Window gamesDialog;
+        private int gamesDialogPage;
+        private ComboBox ModePicker(string selected, bool enabled, Action<string> change)
+        {
+            var picker = new ComboBox { Width = 196, VerticalAlignment = VerticalAlignment.Center, IsEnabled = enabled, Tag = "boost-mode", ItemsSource = BoostModes.All, SelectedItem = BoostModes.Get(selected), ToolTip = BoostModes.Get(selected).Description };
+            System.Windows.Automation.AutomationProperties.SetName(picker, "Boost mode");
+            picker.SelectionChanged += (s, e) => { var mode = picker.SelectedItem as BoostModeDefinition; if (mode != null) { picker.ToolTip = mode.Description; change(mode.Id); } };
+            return picker;
+        }
+        private void CompactHeading(string title, string subtitle)
+        { host.Children.Add(Stack(T(title, 23, null, true), Gap(3), T(subtitle, 10, Muted), Gap(8))); }
+
+        private void BoosterPage()
+        {
+            CompactHeading("Game booster", "Automatic game profiles. All " + TweakCatalog.Options.Count + " options fit here; hover a setting for details.");
+            var automatic = new CheckBox { Content = T("Choose tweaks automatically", 12, Text, true), IsChecked = data.AutomaticGameProfiles, IsEnabled = !busy, Tag = "automatic-mode", Margin = new Thickness(0) };
+            automatic.Click += (s, e) => SetAutomaticMode(automatic.IsChecked == true);
+            var restore = B(busy ? "Working…" : "Restore", RequestRestore); restore.IsEnabled = !busy && boost.Active; restore.Padding = new Thickness(15, 8, 15, 8);
+            var action = B(boost.Active ? "Boost active" : data.AutomaticGameProfiles ? "Boost detected game" : "Boost now", () => BeginBoost(false), true);
+            action.IsEnabled = !busy && !boost.Active && (!data.AutomaticGameProfiles || activeGame != null); action.Padding = new Thickness(15, 8, 15, 8);
+            var modePicker = ModePicker(data.BoostMode, data.AutomaticGameProfiles && !busy, SetBoostMode);
+            host.Children.Add(Columns(new[] { 1.0, 1.0 }, Row(automatic, Inset(modePicker, 10)), Row(action, Inset(restore, 8)))); host.Children.Add(Gap(9));
+
+            string gameName = activeGame == null ? "Waiting for a game" : activeGame.Name;
+            string profileName = data.AutomaticGameProfiles ? sessions.RestorePending ? "Restore pending" : selection.IsSuppressed ? "Automatic boost paused" : profileDecision == null ? "Automatic selection" : profileDecision.Name : "Manual selection";
+            string reason = data.AutomaticGameProfiles ? sessions.RestorePending ? "The previous profile still needs restoration. No replacement profile will start until recovery completes." : selection.IsSuppressed ? "This game is paused from automatic boosting. Press Boost detected game to resume." : profileDecision == null ? "Start a recognised game. The app will choose its profile and restore your settings when you finish." : profileDecision.Reason : "Your checked options will be used. Turn on automatic selection to let the game decide.";
+            var reasonText = T(reason, 10, Muted); reasonText.MaxHeight = 29; reasonText.TextTrimming = TextTrimming.CharacterEllipsis; reasonText.ToolTip = reason;
+            var gameLabel = Label("currentGame", gameName, 17, null, true); gameLabel.TextWrapping = TextWrapping.NoWrap; gameLabel.TextTrimming = TextTrimming.CharacterEllipsis; gameLabel.ToolTip = gameName;
+            host.Children.Add(Card(Stack(Columns(new[] { 1.5, 1.0 }, gameLabel, T(profileName, 12, Accent, true)), Gap(7), reasonText), 12)); host.Children.Add(Gap(8));
+            host.Children.Add(Columns(new[] { 1.0, 1.0 }, T(data.AutomaticGameProfiles ? "Chosen by the game profile" : "Choose your settings", 12, null, true), Label("selectedTweaks", SelectionSummary(), 10, Muted)));
+            host.Children.Add(Gap(5));
+            int tweakRows = (TweakCatalog.Options.Count + 3) / 4;
+            var allTweaks = new UniformGrid { Columns = 4, Rows = tweakRows, Height = tweakRows * 20, Tag = "all-tweaks" };
+            foreach (var definition in TweakCatalog.Options) allTweaks.Children.Add(TweakControl(definition));
+            host.Children.Add(allTweaks); host.Children.Add(Gap(8));
+
+            var recommended = B("Manual recommended", Recommended); recommended.IsEnabled = !busy && !boost.Active; recommended.Padding = new Thickness(11, 8, 11, 8);
+            var games = B("Games", ShowGames); games.Padding = new Thickness(11, 8, 11, 8);
+            var apps = B("Other apps", ShowOtherApps); apps.Padding = new Thickness(11, 8, 11, 8);
+            var activity = B("Activity", ShowActivity); activity.Padding = new Thickness(11, 8, 11, 8);
+            var competitive = B("Competitive setup", ShowCompetitiveSetup); competitive.Padding = new Thickness(11, 8, 11, 8); competitive.Tag = "competitive-setup";
+            var buttons = Row(games, Inset(apps, 7), Inset(activity, 7), Inset(competitive, 7), Inset(recommended, 7));
+            if (!WindowsTweaks.IsAdministrator)
+            {
+                var admin = B("Administrator", RestartElevated); admin.Padding = new Thickness(11, 8, 11, 8); admin.IsEnabled = !busy; buttons.Children.Add(Inset(admin, 7));
+            }
+            host.Children.Add(buttons); host.Children.Add(Gap(9));
+            host.Children.Add(Label("detected", "Detecting games automatically…", 10, Muted));
+            host.Children.Add(Gap(4)); host.Children.Add(T("Ctrl + Alt + F11  Boost     ·     Ctrl + Alt + F12  Restore     ·     Profile choices are rules, not measured FPS gains.", 9, Muted));
+        }
+
+        private string SelectionSummary()
+        {
+            var preferences = DisplayedPreferences();
+            int custom = preferences.SuspendApps ? preferences.BackgroundApps.Count(n => !TweakCatalog.IsKnownApp(n)) : 0;
+            return TweakCatalog.Options.Count(o => o.Read(preferences)) + " selected" + (custom > 0 ? " + " + custom + " custom apps" : "") + " / " + TweakCatalog.Options.Count;
+        }
+        private UIElement TweakControl(TweakDefinition definition)
+        {
+            var title = T(definition.Title, 9.5, Text, false); title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
+            bool editable = !data.AutomaticGameProfiles && !boost.Active && !busy;
+            string detail = definition.Title + "\n" + definition.Description;
+            bool available = true;
+            if (!String.IsNullOrEmpty(definition.ServiceName)) { string state = WindowsTweaks.GetServiceAvailability(definition.ServiceName); available = state == "Available"; if (!available) detail = state + "\n" + detail; }
+            var check = new CheckBox { Content = title, IsChecked = definition.Read(DisplayedPreferences()), Tag = definition.Id, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
+                IsEnabled = !busy && (data.AutomaticGameProfiles || (!boost.Active && available)), IsHitTestVisible = editable && available, Focusable = editable && available, ToolTip = detail };
+            check.Click += (s, e) => {
+                if (definition.Irreversible && check.IsChecked == true && !Confirm("Clearing the clipboard discards its current contents at each boost. Enable this option?", "Clear clipboard")) check.IsChecked = false;
+                definition.Write(data.Preferences, check.IsChecked == true); Save(); Set("selectedTweaks", SelectionSummary());
+            };
+            // The outer tooltip remains accessible while automatic checkboxes are read-only.
+            return new Border { Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 0, 5, 2), Background = Brush("#111111"), BorderBrush = Brush("#333333"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(0), Child = check, ToolTip = detail };
+        }
+        private void Recommended()
+        {
+            if (busy || boost.Active) { SetStatus("Restore the current boost before changing manual settings."); return; }
+            data.AutomaticGameProfiles = false; data.Preferences = TweakCatalog.ApplyRecommended(data.Preferences); Save(); Navigate("Booster");
+            SetStatus("Manual recommended settings selected. Enable automatic selection to let each game choose its profile.");
+        }
+
+        private Window NewDialog(string title, double width = 780, double height = 530)
+        {
+            var dialog = new Window { Title = title, Width = width, Height = height, MinWidth = width, MinHeight = height, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("#000000"), Foreground = Text, FontFamily = Window.FontFamily, Resources = Window.Resources };
+            if (Window.IsLoaded) dialog.Owner = Window;
+            dialog.SourceInitialized += (s, e) => {
+                try { var handle = new System.Windows.Interop.WindowInteropHelper(dialog).Handle; int square = 1, dark = 1; DwmSetWindowAttribute(handle, 33, ref square, 4); DwmSetWindowAttribute(handle, 20, ref dark, 4); } catch { }
+            };
+            return dialog;
+        }
+        private Button SmallButton(string title, Action action)
+        { var button = B(title, action); button.Padding = new Thickness(10, 7, 10, 7); return button; }
+        private static TextBlock OneLine(string text, double size = 11, System.Windows.Media.Brush colour = null)
+        { var label = T(text, size, colour); label.TextWrapping = TextWrapping.NoWrap; label.TextTrimming = TextTrimming.CharacterEllipsis; label.ToolTip = text; return label; }
+
+        private void ShowCompetitiveSetup()
+        { CreateCompetitiveSetupDialog().ShowDialog(); }
+
+        private Window CreateCompetitiveSetupDialog()
+        {
+            var dialog = NewDialog("Competitive setup — guided settings"); dialog.Tag = "competitive-setup-dialog";
+            int pageNumber = 0;
+            var steps = new[] {
+                new { Title = "Windows Game Mode", Detail = "Turn Game Mode on in Windows Gaming settings. Windows can prioritise processes associated with your game.", Note = "Manual Windows setting · Set before launching your game.", Action = "Open Game Mode", Target = "ms-settings:gaming-gamemode", Source = "NVIDIA source", Url = "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide/", ExtraSource = "", ExtraUrl = "" },
+                new { Title = "Background gameplay recording", Detail = "Review Record what happened in Captures. Turn it off if you do not need Windows to keep a background gameplay replay.", Note = "Manual Windows setting · Background replay is unavailable while off.", Action = "Open Captures", Target = "ms-settings:gaming-gamedvr", Source = "Microsoft source", Url = "https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/adjust-capture-settings-windows-10", ExtraSource = "", ExtraUrl = "" },
+                new { Title = "Optimizations for windowed games", Detail = "On Windows 11, enable this for compatible DirectX 10 / 11 games running in windowed or borderless mode to reduce frame latency.", Note = "Manual Windows setting · Restart the game after changing it.", Action = "Open Graphics", Target = "ms-settings:display-advancedgraphics-default", Source = "Microsoft source", Url = "https://support.microsoft.com/en-us/windows/hardware/display-graphics/optimizations-for-windowed-games-in-windows-11", ExtraSource = "", ExtraUrl = "" },
+                new { Title = "NVIDIA Reflex", Detail = "In a supported game's video settings, choose NVIDIA Reflex Low Latency: On. It can reduce input latency when supported by the game and GPU.", Note = "Manual in-game setting · Follow the official guide; there is no Windows-wide switch.", Action = "Open NVIDIA guide", Target = "https://www.nvidia.com/en-us/geforce/guides/system-latency-optimization-guide/", Source = "", Url = "", ExtraSource = "", ExtraUrl = "" },
+                new { Title = "Hardware-accelerated GPU scheduling", Detail = "Optional per-game test: compare On and Off. Epic recommends On for Fortnite; Halo documents cases helped by Off, so it is not universally better.", Note = "Manual Windows setting · Available on supported hardware · Restart Windows if prompted.", Action = "Open Graphics", Target = "ms-settings:display-advancedgraphics-default", Source = "Fortnite source", Url = "https://www.epicgames.com/help/c-34254770/c-38015632/pcfortnite-a25544495", ExtraSource = "Halo caveat", ExtraUrl = "https://support.halowaypoint.com/hc/en-us/articles/4410503691796-Halo-Infinite-Multiplayer-Known-Issues" },
+                new { Title = "Do not disturb", Detail = "On Windows 11, review the automatic Do not disturb rule for playing a game. Windows 10 calls this Focus assist. Keep priority calls and alarms available if you need them.", Note = "Manual Windows setting · Reduces interruptions; no FPS gain is claimed.", Action = "Open notification settings", Target = Environment.OSVersion.Version.Build >= 22000 ? "ms-settings:notifications" : "ms-settings:quiethours", Source = "Microsoft source", Url = "https://support.microsoft.com/en-us/windows/experience/notifications-and-do-not-disturb-in-windows", ExtraSource = "", ExtraUrl = "" },
+                new { Title = "Steam background downloads", Detail = "In Steam > Settings > Downloads, leave Allow downloads during gameplay off. Review individual game overrides too. This helps keep Steam downloads from competing with your game connection.", Note = "Manual Steam preference · Does not suspend Steam, Steam Input or game authentication.", Action = "Open Steam instructions", Target = "https://help.steampowered.com/en/faqs/view/4F9E-6328-E9B8-47F9", Source = "", Url = "", ExtraSource = "", ExtraUrl = "" }
+            };
+            Action render = null;
+            render = () => {
+                int pages = (steps.Length + 1) / 2;
+                var panel = Stack(T("Competitive setup", 19, null, true), Gap(5), T("Guided settings to review in Windows or your game. These are manual actions, not applied by Boost or counted as automatic tweaks.", 11, Muted), Gap(12));
+                foreach (var step in steps.Skip(pageNumber * 2).Take(2))
+                {
+                    var captured = step;
+                    var actions = Row(SmallButton(step.Action, () => Open(captured.Target)));
+                    if (!String.IsNullOrEmpty(step.Url)) actions.Children.Add(Inset(SmallButton(step.Source, () => Open(captured.Url)), 8));
+                    if (!String.IsNullOrEmpty(step.ExtraUrl)) actions.Children.Add(Inset(SmallButton(step.ExtraSource, () => Open(captured.ExtraUrl)), 8));
+                    var card = Card(Stack(T(step.Title, 13, null, true), Gap(5), T(step.Detail, 11, Text), Gap(5), T(step.Note, 10, Muted), Gap(8), actions), 12);
+                    card.Height = 156; card.Tag = "competitive-guide-step"; panel.Children.Add(card); panel.Children.Add(Gap(10));
+                }
+                var previous = SmallButton("← Previous", () => { pageNumber--; render(); }); previous.IsEnabled = pageNumber > 0; previous.Tag = "competitive-guide-previous";
+                var next = SmallButton("Next →", () => { pageNumber++; render(); }); next.IsEnabled = pageNumber + 1 < pages; next.Tag = "competitive-guide-next";
+                panel.Children.Add(Gap(4)); panel.Children.Add(Row(previous, Inset(T((pageNumber + 1) + " / " + pages, 11, Muted), 14, 14), next, Inset(SmallButton("Close", () => dialog.Close()), 16)));
+                dialog.Content = new Border { Padding = new Thickness(22), Child = panel };
+            };
+            render(); return dialog;
+        }
+
+        private void ShowGames()
+        {
+            if (gamesDialog != null) { gamesDialog.Activate(); return; }
+            gamesDialog = NewDialog("Games — optional detection setup"); gamesDialog.Closed += (s, e) => gamesDialog = null;
+            RefreshGamesDialog(); gamesDialog.ShowDialog();
+        }
+        private void RefreshGamesDialog()
+        {
+            if (gamesDialog == null) return;
+            var panel = Stack(T("Games", 19, null, true), Gap(5), T("Supported games are detected automatically. Add an executable for other games, or correct a detected path.", 11, Muted), Gap(12));
+            var add = SmallButton("Add .exe", AddGame); var discover = SmallButton("Find installed games", DiscoverGames); add.IsEnabled = discover.IsEnabled = !busy && !boost.Active;
+            panel.Children.Add(Row(add, Inset(discover, 8))); panel.Children.Add(Gap(12));
+            if (!data.AutomaticGameProfiles)
+            {
+                var auto = new CheckBox { Content = T("Auto-boost my manual selections", 11), IsChecked = data.Preferences.AutoBoost, IsEnabled = !busy && !boost.Active };
+                auto.Click += (s, e) => { data.Preferences.AutoBoost = auto.IsChecked == true; Save(); }; panel.Children.Add(auto); panel.Children.Add(Gap(5));
+            }
+            var ordered = data.Games.OrderBy(g => g.Name).ToList(); int pages = Math.Max(1, (ordered.Count + 4) / 5); gamesDialogPage = Math.Max(0, Math.Min(gamesDialogPage, pages - 1));
+            if (ordered.Count == 0) panel.Children.Add(T("No extra executables tracked yet. Automatic recognised-game detection remains available.", 12, Muted));
+            foreach (var game in ordered.Skip(gamesDialogPage * 5).Take(5))
+            {
+                var captured = game;
+                var choose = new RadioButton { Content = OneLine(game.Name, 11, Text), GroupName = "BoostTarget", IsChecked = selectedGameId == game.Id, Foreground = Text, IsEnabled = !busy && !boost.Active };
+                choose.Checked += (s, e) => { selectedGameId = captured.Id; RefreshGamesDialog(); };
+                var set = SmallButton("Set .exe", () => { var dialog = new OpenFileDialog { Filter = "Executable (*.exe)|*.exe", CheckFileExists = true }; if (dialog.ShowDialog(gamesDialog) == true) { captured.Executable = dialog.FileName; Save(); RefreshGamesDialog(); } });
+                var remove = SmallButton("Remove", () => { data.Games.Remove(captured); Save(); RefreshGamesDialog(); }); set.IsEnabled = remove.IsEnabled = !busy && !boost.Active;
+                panel.Children.Add(Columns(new[] { 3.0, 1.25 }, Stack(choose, Gap(3), OneLine(String.IsNullOrEmpty(game.Executable) ? "Choose a gameplay .exe" : game.Executable, 9, Muted)), Row(set, Inset(remove, 6)))); panel.Children.Add(Gap(11));
+            }
+            panel.Children.Add(Gap(6));
+            var previous = SmallButton("← Previous", () => { gamesDialogPage--; RefreshGamesDialog(); }); previous.IsEnabled = gamesDialogPage > 0;
+            var next = SmallButton("Next →", () => { gamesDialogPage++; RefreshGamesDialog(); }); next.IsEnabled = gamesDialogPage + 1 < pages;
+            var launch = SmallButton("Boost & launch selected", () => { gamesDialog.Close(); BeginBoost(true); }); launch.IsEnabled = !busy && !boost.Active && data.Games.Any(g => g.Id == selectedGameId);
+            panel.Children.Add(Row(previous, Inset(T((gamesDialogPage + 1) + " / " + pages, 11, Muted), 14, 14), next, Inset(launch, 16), Inset(SmallButton("Close", () => gamesDialog.Close()), 8)));
+            gamesDialog.Content = new Border { Padding = new Thickness(22), Child = panel };
+        }
+        private void ShowOtherApps()
+        {
+            var dialog = NewDialog("Other apps — manual selection", 730, 460); int pageNumber = 0; Action render = null;
+            render = () => {
+                var apps = WindowsSystem.GetApps().Where(a => !TweakCatalog.IsKnownApp(a.Name)).ToList(); int pages = Math.Max(1, (apps.Count + 6) / 7); pageNumber = Math.Max(0, Math.Min(pageNumber, pages - 1));
+                var panel = Stack(T("Other open apps", 19, null, true), Gap(7), T(data.AutomaticGameProfiles ? "Automatic profiles leave background apps running. Switch to manual mode to choose app pauses." : "Selected apps pause during boosts and resume on restore. Leave chat, music and downloads running if you use them.", 11, Muted), Gap(13));
+                if (apps.Count == 0) panel.Children.Add(T("No additional eligible apps are accessible in this session.", 12, Muted));
+                foreach (var app in apps.Skip(pageNumber * 7).Take(7))
+                {
+                    string name = app.Name;
+                    var check = new CheckBox { Content = name + "  ·  " + app.MemoryMb.ToString("0") + " MB", IsChecked = !data.AutomaticGameProfiles && data.Preferences.SuspendApps && data.Preferences.BackgroundApps.Contains(name, StringComparer.OrdinalIgnoreCase), IsEnabled = !data.AutomaticGameProfiles && !busy && !boost.Active, Margin = new Thickness(0, 8, 0, 8) };
+                    check.Click += (s, e) => { data.Preferences.BackgroundApps.RemoveAll(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase)); if (check.IsChecked == true) { data.Preferences.BackgroundApps.Add(name); data.Preferences.SuspendApps = true; } Save(); Set("selectedTweaks", SelectionSummary()); }; panel.Children.Add(check);
+                }
+                var previous = SmallButton("← Previous", () => { pageNumber--; render(); }); previous.IsEnabled = pageNumber > 0;
+                var next = SmallButton("Next →", () => { pageNumber++; render(); }); next.IsEnabled = pageNumber + 1 < pages;
+                panel.Children.Add(Gap(16)); panel.Children.Add(Row(previous, Inset(T((pageNumber + 1) + " / " + pages, 11, Muted), 14, 14), next, Inset(SmallButton("Refresh", render), 12), Inset(SmallButton("Close", () => dialog.Close()), 8)));
+                dialog.Content = new Border { Padding = new Thickness(22), Child = panel };
+            }; render(); dialog.ShowDialog();
+        }
+        private void ShowActivity()
+        {
+            var dialog = NewDialog("Booster activity", 900, 500); int pageNumber = 0; Action render = null;
+            render = () => {
+                var lines = store.RecentActivity(); int pages = Math.Max(1, (lines.Length + 11) / 12); pageNumber = Math.Max(0, Math.Min(pageNumber, pages - 1));
+                var panel = Stack(T("Activity", 19, null, true), Gap(13));
+                foreach (string line in lines.Skip(pageNumber * 12).Take(12)) { panel.Children.Add(OneLine(line, 10, Muted)); panel.Children.Add(Gap(9)); }
+                var previous = SmallButton("← Newer", () => { pageNumber--; render(); }); previous.IsEnabled = pageNumber > 0;
+                var next = SmallButton("Older →", () => { pageNumber++; render(); }); next.IsEnabled = pageNumber + 1 < pages;
+                panel.Children.Add(Gap(10)); panel.Children.Add(Row(previous, Inset(T((pageNumber + 1) + " / " + pages, 11, Muted), 14, 14), next, Inset(SmallButton("Refresh", render), 12), Inset(SmallButton("Close", () => dialog.Close()), 8)));
+                dialog.Content = new Border { Padding = new Thickness(22), Child = panel };
+            }; render(); dialog.ShowDialog();
+        }
+        private async void DiscoverGames()
+        {
+            if (busy || boost.Active) return; busy = true; RefreshGamesDialog(); SetStatus("Reading installed Steam and Epic manifests…");
+            try
+            {
+                var found = await Task.Run(() => GameLibrary.Discover()); int added = 0;
+                foreach (var game in found) if (!data.Games.Any(g => g.Id == game.Id || (!String.IsNullOrEmpty(game.Executable) && String.Equals(g.Executable, game.Executable, StringComparison.OrdinalIgnoreCase)))) { data.Games.Add(game); added++; }
+                Save(); SetStatus(added + " extra game(s) added. Confirm their gameplay executables.");
+            }
+            catch (Exception error) { Error(error); }
+            finally { busy = false; RefreshGamesDialog(); if (page == "Booster") Navigate(page); if (exitRequested) ExitApplication(); }
+        }
+        private void AddGame()
+        {
+            if (busy || boost.Active) return;
+            var dialog = new OpenFileDialog { Title = "Choose the actual game executable", Filter = "Executable (*.exe)|*.exe", CheckFileExists = true };
+            if (dialog.ShowDialog(gamesDialog ?? Window) != true) return;
+            if (!data.Games.Any(g => String.Equals(g.Executable, dialog.FileName, StringComparison.OrdinalIgnoreCase))) data.Games.Add(new Game { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileNameWithoutExtension(dialog.FileName), Executable = dialog.FileName, Platform = "Manual" });
+            Save(); RefreshGamesDialog(); Navigate("Booster");
+        }
+        private void RestartElevated()
+        {
+            if (busy) return; Save();
+            using (var current = Process.GetCurrentProcess())
+            {
+                var info = new ProcessStartInfo(current.MainModule.FileName, "--wait-for " + current.Id + " " + current.StartTime.ToUniversalTime().Ticks + " --data-dir " + AppRuntime.QuoteArgument(store.DirectoryPath)) { UseShellExecute = true, Verb = "runas" };
+                RequestRestart(() => { using (var next = Process.Start(info)) if (next == null) throw new InvalidOperationException("The administrator session could not start."); }, true);
+            }
+        }
+
+        private void RigPage()
+        {
+            CompactHeading("My rig", "Live readings and hardware summaries. No device-specific tweaks are applied.");
+            host.Children.Add(Columns(new[] { 1.0, 1.0 }, Row(T("CPU  ", 11, Muted), Label("cpu", "—", 19, Accent, true)), Row(T("RAM  ", 11, Muted), Label("ram", "—", 19, null, true)))); host.Children.Add(Gap(9));
+            var chart = new TelemetryChart { Samples = history, Height = 50 }; charts.Add(chart);
+            host.Children.Add(Card(Stack(chart, Row(T("● CPU", 9, Accent), Inset(T("● Memory · recent samples", 9, Brush("#BBBBBB")), 14))), 8)); host.Children.Add(Gap(10));
+            var scan = SmallButton(rigLoading ? "Scanning…" : rig == null ? "Scan hardware" : "Refresh hardware", ScanRig); scan.IsEnabled = !rigLoading;
+            var export = SmallButton("Export full report", () => { if (rig == null) return; var dialog = new SaveFileDialog { Filter = "Text report (*.txt)|*.txt", FileName = "my-rig.txt" }; if (dialog.ShowDialog(Window) == true) File.WriteAllText(dialog.FileName, rig.Report()); }); export.IsEnabled = rig != null;
+            host.Children.Add(Row(scan, Inset(export, 8))); host.Children.Add(Gap(10));
+            if (rig == null) host.Children.Add(Card(T("Scan to show your CPU, graphics, drivers, memory, motherboard, displays and storage. My rig is informational; no device-specific tweaks are applied.", 12, Muted), 16));
+            else
+            {
+                var summaries = new UniformGrid { Columns = 2, Rows = 4, Height = 264, Tag = "rig-summary" };
+                foreach (var section in rig.Sections.Take(8))
+                {
+                    var panel = Stack(T(section.Title, 10, Accent, true), Gap(4));
+                    foreach (string line in section.Lines.Take(2)) panel.Children.Add(OneLine(line, 10));
+                    var card = Card(panel, 6); card.Margin = new Thickness(0, 0, 7, 7); card.ToolTip = String.Join(Environment.NewLine, section.Lines); summaries.Children.Add(card);
+                }
+                host.Children.Add(summaries);
+                host.Children.Add(T(rig.Notes.Count > 0 ? "Some details were unavailable. Detection notes and remaining details are in the full report." : "All remaining device details are included in the exported report.", 9, Muted));
+            }
+        }
+        private async void ScanRig()
+        {
+            if (rigLoading) return; rigLoading = true; if (page == "My rig") Navigate(page);
+            try { rig = await Task.Run(() => RigInfo.Scan()); SetStatus("Hardware scan complete. No settings changed."); }
+            catch (Exception error) { Error(error); }
+            finally { rigLoading = false; if (page == "My rig") Navigate(page); }
+        }
+    }
+}
