@@ -6,6 +6,32 @@
     <Window.Resources>
         <SolidColorBrush x:Key="Muted" Color="#A0A0A0"/>
         <SolidColorBrush x:Key="Accent" Color="#FFFFFF"/>
+        <Style TargetType="TabControl">
+            <Setter Property="KeyboardNavigation.TabNavigation" Value="Local"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl">
+                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+            </ControlTemplate></Setter.Value></Setter>
+            <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><WrapPanel IsItemsHost="True"/></ItemsPanelTemplate></Setter.Value></Setter>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="#BBBBBB"/>
+            <Setter Property="Background" Value="#111111"/>
+            <Setter Property="Padding" Value="11,8"/>
+            <Setter Property="Margin" Value="0,0,5,5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem">
+                <Border x:Name="TabBorder" Background="{TemplateBinding Background}" BorderBrush="#444444" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                    <TextBlock Text="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" FontWeight="SemiBold" TextWrapping="NoWrap"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#000000"/><Setter TargetName="TabBorder" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="TabBorder" Property="BorderBrush" Value="#FFFFFF"/><Setter TargetName="TabBorder" Property="BorderThickness" Value="2"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style TargetType="ComboBoxItem">
             <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="10,9"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
@@ -167,7 +193,7 @@
                     <Button x:Name="HideToTrayButton" Style="{StaticResource Nav}" Content="Run in background" ToolTip="Keep game detection running in the notification area"/>
                     <Button x:Name="DataFolderButton" Style="{StaticResource Nav}" Content="App data" ToolTip="Open your settings, recovery records and activity log"/>
                     <Button x:Name="ExitButton" Style="{StaticResource Nav}" Content="Exit app" ToolTip="Restore booster changes and exit"/>
-                    <TextBlock Text="v1.9.5" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
+                    <TextBlock Text="v2.0.0" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>

@@ -37,14 +37,15 @@ namespace Lawmurf.Setup
     public static class InstallIdentity
     {
         public const string ProductId = "LawmurfTweaks.PerUser";
-        public const string Version = "1.9.5";
+        public const string Version = "2.0.0";
         public const string AppFile = "LawmurfTweaks.exe";
         public const string UninstallerFile = "LawmurfTweaks.Uninstall.exe";
         public const string ReceiptFile = "install-receipt.json";
         public const string MarkerFile = "installed.json";
         public const string MaintenanceMutex = @"Local\LawmurfTweaks.SetupMaintenance";
-        public static readonly string[] PayloadNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", "PresentMon.exe", "PresentMon-LICENSE.txt", "THIRD-PARTY-NOTICES.txt" };
+        public static readonly string[] PayloadNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", "FEATURES-2.0.0.md", "PresentMon.exe", "PresentMon-LICENSE.txt", "THIRD-PARTY-NOTICES.txt" };
         public static readonly string[] LegacyReceiptNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", UninstallerFile, MarkerFile };
+        public static readonly string[] PreviousReceiptNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", "PresentMon.exe", "PresentMon-LICENSE.txt", "THIRD-PARTY-NOTICES.txt", UninstallerFile, MarkerFile };
         public static readonly string[] OwnedNames = PayloadNames.Concat(new[] { UninstallerFile, ReceiptFile, MarkerFile }).ToArray();
         public static string InstalledDirectory { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "LawmurfTweaks"); } }
         public static string UserDataDirectory { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LawmurfTweaks", "Data"); } }
@@ -154,6 +155,7 @@ namespace Lawmurf.Setup
             var receipt = new JavaScriptSerializer().Deserialize<InstallReceipt>(File.ReadAllText(file, Encoding.UTF8));
             if (receipt == null || receipt.ProductId != InstallIdentity.ProductId || !String.Equals(InstallSafety.Full(receipt.Directory), root, StringComparison.OrdinalIgnoreCase) || receipt.Files == null
                 || (!receipt.Files.Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(InstallIdentity.OwnedNames.Where(n => n != InstallIdentity.ReceiptFile).OrderBy(n => n, StringComparer.Ordinal))
+                && !receipt.Files.Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(InstallIdentity.PreviousReceiptNames.OrderBy(n => n, StringComparer.Ordinal))
                 && !receipt.Files.Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(InstallIdentity.LegacyReceiptNames.OrderBy(n => n, StringComparer.Ordinal))))
                 throw new InvalidDataException("The installation receipt is invalid. No files were changed.");
             Version version; if (!System.Version.TryParse(receipt.Version, out version)) throw new InvalidDataException("Invalid installation version.");

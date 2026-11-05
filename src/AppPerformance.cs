@@ -41,8 +41,12 @@ namespace LawmurfTweaks
         {
             MarkRecordingState(false);
             var ram = boost.LastRamOptimization;
-            string detail = ram != null && ram.Requested ? ram.Message : "Your boost session is running. Applied and skipped actions are listed in Activity.";
-            Notify(ram != null && ram.Requested ? "Boost active · RAM checked" : "Boost active", detail);
+            var options = boost.Journal == null ? null : boost.Journal.Options;
+            string modeName = options == null ? null : String.IsNullOrEmpty(options.BoostMode) ? "Manual" : BoostModes.Get(options.BoostMode).Name;
+            var notice = BoostRamNotification.From(ram, activeGame == null ? null : activeGame.Name, modeName);
+            if (inspectionOnly || closing || exiting || !data.Desktop.ShowPopups) return;
+            try { notifications.ShowRam(notice); }
+            catch (Exception error) { store.Log("Desktop popup unavailable: " + error.Message); }
         }
         private RecordedTweakState CaptureRecordingState(bool transition)
         {

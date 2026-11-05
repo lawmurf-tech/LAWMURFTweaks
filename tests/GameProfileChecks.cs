@@ -23,7 +23,7 @@ public static class GameProfileChecks
         var general = GameProfiles.Decide(new Game { Name = "A custom tracked game", Executable = Unknown });
         var light = GameProfiles.Decide(GameProfiles.RecogniseExecutable(Terraria));
         var simulation = GameProfiles.Decide(GameProfiles.RecogniseExecutable(@"C:\Games\Cities2.exe"));
-        Check(competitive.Key == "competitive" && Ids(competitive) == "cpu-core,filter,game-priority,game-qos,power,service-DiagTrack,service-MapsBroker,service-WSearch,sticky,toggle,windows-key", "competitive game rule selects eleven documented controls");
+        Check(competitive.Key == "competitive" && Ids(competitive) == "cpu-core,filter,game-priority,game-qos,power,service-DiagTrack,service-WSearch,sticky,toggle,windows-key", "competitive game rule selects ten documented controls without an offline-map pause");
         Check(competitive.Options.UnparkCores && competitive.Options.PrioritiseGame && competitive.Options.PreventEfficiencyThrottling && !competitive.Options.DisableCpuIdle, "competitive rule independently selects unparking, game priority and execution QoS without disabling CPU idle states");
         Check(general.Key == "general" && Ids(general) == "filter,power,service-DiagTrack,service-WSearch,sticky,toggle,windows-key", "unknown tracked games receive the general seven-control preset");
         Check(light.Key == "light" && Ids(light) == "filter,service-DiagTrack,sticky,toggle,windows-key" && !light.Options.HighPerformance, "light-touch games select five controls and retain the current power plan");
@@ -58,7 +58,7 @@ public static class GameProfileChecks
         Check(SafeAutomaticOptions(general.Options) && SafeAutomaticOptions(light.Options) && SafeAutomaticOptions(simulation.Options) && SafeAutomaticOptions(idle), "fallback and idle profiles retain the automatic-action allowlist");
         competitive.Options.HighPerformance = false; competitive.Options.BackgroundApps.Add("Discord"); competitive.Options.Services.Add("Spooler"); competitive.EnabledIds.Clear();
         var fresh = GameProfiles.Decide(GameProfiles.RecogniseExecutable(Fortnite));
-        Check(fresh.Options.HighPerformance && fresh.Options.BackgroundApps.Count == 0 && fresh.Options.Services.OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(new[] { "DiagTrack", "MapsBroker", "WSearch" }) && fresh.EnabledIds.Count == 11, "profile decisions return independent fresh settings and action lists");
+        Check(fresh.Options.HighPerformance && fresh.Options.BackgroundApps.Count == 0 && fresh.Options.Services.OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(new[] { "DiagTrack", "WSearch" }) && fresh.EnabledIds.Count == 10, "profile decisions return independent fresh settings and action lists");
         Check(fresh.Signature == GameProfiles.Decide(GameProfiles.RecogniseExecutable(Valorant)).Signature, "games sharing the same setting rule share its stable signature");
         Check(new[] { fresh.Signature, general.Signature, light.Signature, simulation.Signature }.Distinct().Count() == 4, "different game setting sets have distinct signatures");
     }
@@ -68,7 +68,7 @@ public static class GameProfileChecks
         return p.AutoBoost && !p.DisableCpuIdle && !p.SuspendApps && !p.TrimWorkingSets && !p.SuspendExplorer && !p.GameDesktop
             && !p.LowerBackgroundCpuPriority && !p.LowerBackgroundMemoryPriority && !p.BackgroundEcoQos && p.BackgroundResourceApps.Count == 0
             && !p.DisableMouseAcceleration && !p.ClearClipboard && !p.PauseUpdates && p.BackgroundApps.Count == 0
-            && p.Services.All(s => new[] { "WSearch", "DiagTrack", "MapsBroker" }.Contains(s, StringComparer.OrdinalIgnoreCase));
+            && p.Services.All(s => new[] { "WSearch", "DiagTrack" }.Contains(s, StringComparer.OrdinalIgnoreCase));
     }
     private static string Ids(GameProfileDecision decision) { return String.Join(",", decision.EnabledIds.OrderBy(s => s, StringComparer.Ordinal)); }
     private static GameProcessSnapshot Process(int pid, string path, long start = 1000)

@@ -16,8 +16,8 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("LAWMURF Tweaks Setup")]
 [assembly: AssemblyProduct("LAWMURF Tweaks")]
 [assembly: AssemblyCompany("LAWMURF")]
-[assembly: AssemblyVersion("1.9.5.0")]
-[assembly: AssemblyFileVersion("1.9.5.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace Lawmurf.Setup
 {

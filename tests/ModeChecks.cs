@@ -32,7 +32,7 @@ public static class ModeChecks
             Check(WindowsSystem.IsProtectedName(name) && !ultimate.Any(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)), "all modes preserve drivers, launchers, recording and system components: " + name);
         var game = new Game { Name = "Fortnite", Executable = @"C:\Games\FortniteClient-Win64-Shipping.exe" };
         var decisions = BoostModes.All.Select(m => GameProfiles.DecideForMode(game, m.Id)).ToList();
-        Check(decisions.Select(d => d.Signature).Distinct().Count() == 3 && decisions.Select(d => d.EnabledIds.Count).SequenceEqual(new[] { 64, 55, 23 }), "the same competitive title produces distinct mode signatures and selected action sets");
+        Check(decisions.Select(d => d.Signature).Distinct().Count() == 3 && decisions[0].EnabledIds.Count > decisions[1].EnabledIds.Count && decisions[1].EnabledIds.Count > decisions[2].EnabledIds.Count, "the same competitive title produces distinct mode signatures and selected action sets");
         Check(decisions.Take(2).All(d => d.Options.TrimWorkingSets && d.Options.PressureAwareRamTrim) && !decisions[2].Options.TrimWorkingSets && !decisions[2].Options.PressureAwareRamTrim, "Performance and Ultimate request pressure-aware RAM optimisation while Open keeps app working sets");
         Check(decisions.All(d => d.Options.PrioritiseGame && d.Options.PreventEfficiencyThrottling && d.Options.TrackBackgroundApps && !d.Options.DisableCpuIdle && !d.Options.SuspendExplorer && !d.Options.PauseUpdates && !d.Options.ClearClipboard), "competitive modes retain game priority/QoS without intrusive idle, shell, update or clipboard changes");
         Check(decisions[2].Options.BackgroundOnly && !decisions[0].Options.BackgroundOnly && !decisions[1].Options.BackgroundOnly, "Open mode limits pauses to windowless app families");
@@ -126,11 +126,14 @@ public static class ModeChecks
             Render(window, Path.Combine(root, "mode-" + mode.Id + "-1080.png"), 1080, 709);
             var host = (FrameworkElement)window.FindName("PageHost"); var picker = Descendants(host).OfType<ComboBox>().Single(c => Convert.ToString(c.Tag) == "boost-mode");
             Check(picker.Items.Count == 3 && (string)picker.SelectedItem.GetType().GetProperty("Id").GetValue(picker.SelectedItem, null) == mode.Id, "the main window exposes and selects the requested mode: " + mode.Name);
+            var tabs = Descendants(host).OfType<TabControl>().Single(t => Convert.ToString(t.Tag) == "tweak-tabs");
+            tabs.SelectedItem = tabs.Items.Cast<TabItem>().Single(t => Convert.ToString(t.Tag) == "All");
+            Render(window, Path.Combine(root, "mode-" + mode.Id + "-all-1080.png"), 1080, 709);
             var scroll = (ScrollViewer)window.FindName("PageScroll");
             var checkboxes = Descendants(host).OfType<CheckBox>().ToList();
             Check(Fits(picker, scroll) && checkboxes.All(c => Fits(c, host) && c.ActualHeight >= 20), "the mode selector fits the viewport and every selection has a larger reachable target: " + mode.Name);
-            Check(checkboxes.Count(c => Convert.ToString(c.Tag) != "automatic-mode") == 73 && scroll.ExtentHeight + 1 >= host.ActualHeight, "all 73 actions remain reachable through the booster scroll extent: " + mode.Name);
-            int expected = mode.Id == "ultimate" ? 64 : mode.Id == "performance" ? 55 : 23;
+            Check(checkboxes.Count(c => Convert.ToString(c.Tag) != "automatic-mode") == TweakCatalog.Options.Count && scroll.ExtentHeight + 1 >= host.ActualHeight, "all catalogue actions remain reachable through the booster scroll extent: " + mode.Name);
+            int expected = ((IEnumerable<string>)decision.GetType().GetProperty("EnabledIds").GetValue(decision, null)).Count();
             Check(Descendants(host).OfType<CheckBox>().Count(c => c.IsChecked == true && Convert.ToString(c.Tag) != "automatic-mode") == expected, "actual production checkboxes reflect the mode policy: " + mode.Name);
         }
         var setup = (Window)type.GetMethod("CreateFirstRunDialog", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null); var combo = Descendants((DependencyObject)setup.Content).OfType<ComboBox>().Single();

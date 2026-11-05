@@ -84,7 +84,7 @@ namespace LawmurfTweaks
                 var body = new StackPanel { Margin = new Thickness(0, 0, 0, 14), Tag = "setup-body" }; Grid.SetRow(body, 1); grid.Children.Add(body);
                 if (step == 0)
                 {
-                    var auto = new RadioButton { Content = Stack(T("Automatic game profiles", 14, Text, true), Gap(5), T("Recognised games choose a profile. Recorded changes restore when you finish playing.", 11, Muted)), GroupName = "SetupBoostMode", IsChecked = automatic, Tag = "setup-automatic" };
+                    var auto = new RadioButton { Content = Stack(T("Automatic game profiles", 14, Text, true), Gap(5), T("Recognised games choose a baseline. Customise modes makes every control available in each mode. Recorded changes restore when you finish playing.", 11, Muted)), GroupName = "SetupBoostMode", IsChecked = automatic, Tag = "setup-automatic" };
                     ComboBox modePicker = null; TextBlock modeNote = null;
                     auto.Checked += (s, e) => { automatic = true; if (modePicker != null) modePicker.IsEnabled = true; if (modeNote != null) modeNote.Text = BoostModes.Get(selectedMode).Description; };
                     var manual = new RadioButton { Content = Stack(T("Manual control", 14, Text, true), Gap(5), T("Choose your own options and when to boost. Your saved manual selections remain available.", 11, Muted)), GroupName = "SetupBoostMode", IsChecked = !automatic, Tag = "setup-manual" };
@@ -97,7 +97,7 @@ namespace LawmurfTweaks
                 }
                 else if (step == 1)
                 {
-                    body.Children.Add(Card(Stack(T("Competitive setup", 16, Text, true), Gap(9), T("Game Mode  ·  Background recording  ·  Windowed-game optimisations", 12), Gap(7), T("NVIDIA Reflex  ·  GPU scheduling comparison", 12), Gap(7), T("Do not disturb  ·  Steam background downloads", 12), Gap(12), T("The guide opens supported Windows settings and official instructions. Review each option for your game; Boost does not apply these settings automatically.", 11, Muted)), 17));
+                    body.Children.Add(Card(Stack(T("Competitive setup", 16, Text, true), Gap(9), T("Game Mode  ·  Background recording  ·  Windowed-game optimisations", 12), Gap(7), T("NVIDIA Reflex  ·  GPU scheduling comparison", 12), Gap(7), T("Do not disturb  ·  Steam background downloads", 12), Gap(12), T("The guide opens supported Windows settings and official instructions. Boost applies only selected catalogue controls; review the remaining game-specific settings yourself.", 11, Muted)), 17));
                     body.Children.Add(Gap(15));
                     var competitive = SmallButton("Review competitive settings", () => {
                         var guide = CreateCompetitiveSetupDialog();

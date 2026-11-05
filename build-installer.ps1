@@ -8,7 +8,7 @@ $artifacts = Join-Path $projectRoot 'installer\artifacts'
 New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 $version = (Get-Content -LiteralPath (Join-Path $projectRoot 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION.' }
-$names = @('LawmurfTweaks.exe', 'LawmurfTweaks.exe.config', 'README.md', 'PresentMon.exe', 'PresentMon-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')
+$names = @('LawmurfTweaks.exe', 'LawmurfTweaks.exe.config', 'README.md', 'FEATURES-2.0.0.md', 'PresentMon.exe', 'PresentMon-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')
 $files = @($names | ForEach-Object { Join-Path $dist $_ })
 foreach ($file in $files) { if (-not (Test-Path -LiteralPath $file)) { throw ('Build the application before the installer. Missing: ' + $file) } }
 $appVersion = (Get-Item -LiteralPath $files[0]).VersionInfo.FileVersion

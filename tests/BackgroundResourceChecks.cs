@@ -118,6 +118,16 @@ public static class BackgroundResourceChecks
         Check(fixture.Service.Journal.Tweaks.Count == 3 && fixture.Service.Journal.Tweaks.All(c => !c.ApplyCompleted), "partially applied native failures retain original/applied snapshots for recovery");
         fixture.Native.FailAfterWrite = false; fixture.Service.Restore();
         Check(!fixture.Service.Active && fixture.Native.Items[301].Values["background-memory"][0] == 5, "recovery restores resource controls even when the original apply did not report completion");
+
+        fixture = new Fixture(Store("resource-restore-race")); var raced = fixture.Native.Add(301, "chrome");
+        fixture.Service.Start(Options("chrome"), new int[0], () => { });
+        fixture.Native.ChangeEcoAtRestore = true; raced.Foreground = true; fixture.Service.ReconcileResources(new int[0]);
+        Check(fixture.Service.Journal.Tweaks.Count == 1 && fixture.Service.Journal.Tweaks.Single().Key == "background-eco",
+            "a racing unrelated background QoS flag edit retains the foreground restoration record");
+        fixture.Service.ReconcileResources(new int[0]);
+        Check(fixture.Service.Journal.Tweaks.Count == 0 && raced.Values["background-eco"].SequenceEqual(new uint[] { 1, 0x20, 0x20 }),
+            "the next foreground pass restores owned EcoQoS bits and preserves the concurrent flag edit");
+        fixture.Service.Restore();
     }
     private static Preferences Options(params string[] names)
     { return new Preferences { HighPerformance = false, BlockWindowsKey = false, LowerBackgroundCpuPriority = true, LowerBackgroundMemoryPriority = true, BackgroundEcoQos = true, BackgroundResourceApps = names.ToList() }; }
@@ -130,7 +140,7 @@ public static class BackgroundResourceChecks
     private sealed class Native : IBackgroundResourceSystem
     {
         public readonly Dictionary<int, Target> Items = new Dictionary<int, Target>();
-        public int Mutations, UnsupportedReads; public bool Journaled = true, ForegroundAtCompare, FailRestore, FailAfterWrite; public string UnsupportedKey; public Storage Store;
+        public int Mutations, UnsupportedReads; public bool Journaled = true, ForegroundAtCompare, FailRestore, FailAfterWrite, ChangeEcoAtRestore; public string UnsupportedKey; public Storage Store;
         public Target Add(int pid, string name) { var t = new Target { Pid = pid, Name = name, StartTicks = 10000 + pid }; t.Reset(); Items[pid] = t; return t; }
         public BackgroundResourceProcess Inspect(int pid)
         {
@@ -149,6 +159,7 @@ public static class BackgroundResourceChecks
             if (background && ForegroundAtCompare) t.Foreground = true;
             if (background && (!t.Eligible || t.Foreground || t.Suspended)) return false;
             if (!background && FailRestore) throw new IOException("fixture native restore denied");
+            if (!background && ChangeEcoAtRestore && key == "background-eco") { ChangeEcoAtRestore = false; t.Values[key][1] |= 0x20; t.Values[key][2] |= 0x20; return false; }
             if (!t.Values[key].SequenceEqual(expected)) return false;
             if (Store != null) Journaled &= Store.Read<BoostJournal>("boost-journal.json", () => null).Tweaks.Any(c => c.Key == key && c.Pid == pid && c.StartTicks == ticks);
             t.Values[key] = (uint[])desired.Clone(); Mutations++;

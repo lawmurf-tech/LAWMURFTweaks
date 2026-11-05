@@ -1,3 +1,45 @@
+# LAWMURF Tweaks 2.0.0
+
+Prepared on **5 November 2026** as a local, unsigned gaming-performance candidate.
+
+## Review fixes
+
+- Retains game-process and background-resource recovery records when an unrelated flag edit races with restoration; retries preserve that edit.
+- Rolls back automatic/manual and recommended-profile changes if saving settings fails.
+- Added regression coverage; the reviewed build passed 1,264 app and 74 installer checks.
+
+## Performance-only audit
+
+The active catalogue now contains **81 gaming-focused controls**. Removed **65 entries** from the earlier candidate: 58 desktop/privacy/appearance preferences, clipboard clearing, Explorer suspension, Game Desktop and four service targets without a direct gaming workload justification. Their old selections cannot apply in a new boost. Existing journals retain a compatibility route to restore earlier changes.
+
+Every active control now explains its game relevance and links a primary source. This describes a mechanism, not proof of an FPS gain. Input guards preserve gameplay continuity and pointer behaviour rather than increasing rendering speed. App/service reductions help when there is competing work; idle targets can have little effect.
+
+## Thirteen new gaming controls
+
+- **Nine AC power policies:** CPU minimum/maximum performance, boost mode, energy-performance preference, latency-hint response, frequency ceiling, PCIe link-state power saving, storage idle timeout and wireless power mode.
+- **Two game process policies:** restore normal game memory priority when it was lowered, and honour the game's existing timer-resolution requests on Windows 11.
+- **Two gaming preferences:** Windows Game Mode and background replay recording.
+
+Power policies modify an owned copy of a power plan, preserve DC/battery values and the original plan, verify writes and report individual unsupported/no-op settings. Higher power use and thermal throttling can make some choices worse. Process policies check PID/creation-time identity, preserve unrelated flags and later edits, and do not reserve RAM or force a timer resolution. Capture/Game Mode preferences may require a component/game relaunch; no restart is forced. Advanced additions remain opt-in.
+
+## Tabs, automatic modes and RAM popups retained
+
+The tabs are **Game, CPU & Power, Memory, Input, Recording, Apps and Services**, plus All and Selected. Every active tweak is directly selectable in Open, Performance and Ultimate performance and feeds the actual automatic game policy. Each mode saves its own selections; per-game overrides and keep-running exceptions retain precedence. Manual choices remain independent. No boost runs while only previewing configuration.
+
+Measured RAM popups retain the large MB readout, before/after working sets, game/mode context and measured-process counts. Zero/off/skipped/unavailable results remain distinct. Net reductions account for measured apps that grow; the number is observed at boost start and can change as pages reload. FPS recordings, pinned baselines and archive retention remain available.
+
+## Candidate files
+
+- `LawmurfTweaks-Setup-2.0.0.exe`: offline per-user installer.
+- `LawmurfTweaks-v2.0.0-booster-win-x64.zip`: portable app, inventory and recorder.
+- `LawmurfTweaks-v2.0.0-github-source.zip`: complete source, tests, inventory and workflows.
+
+Validation: **1,264 application checks and 74 installer staging checks passed**. Versions, payloads and archive hashes verified. Physical junction testing was skipped after Access denied.
+
+See [FEATURES-2.0.0.md](FEATURES-2.0.0.md) for all controls and sources, and [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) for validation. Native mutation tests use fakes. Live Windows/hardware effects, cooling, actual game performance, signing and publication remain independent checks. No public release is published by this preparation.
+
+---
+
 # LAWMURF Tweaks 1.9.5
 
 This release expands automatic background management and adds per-game choices, app exceptions and recording tools. Its goal is to reduce competing work while gaming. Actual performance changes depend on hardware, the game and background load; no measured FPS gain is claimed by the release build.

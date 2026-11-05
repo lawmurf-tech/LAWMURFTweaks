@@ -60,7 +60,7 @@ public static class ReleaseChecks
                 Check(!Find<Button>(setup, "setup-back").IsEnabled && Find<Button>(setup, "setup-next").IsDefault, "first-run begins with a keyboard default Continue action");
                 Find<RadioButton>(setup, "setup-manual").IsChecked = true; Click(setup, "setup-next");
                 CheckDialog(Check, setup, Path.Combine(artifactRoot, "release-first-run-2.png"), "first-run competitive settings");
-                Check(Find<Button>(setup, "setup-competitive").IsEnabled && TextOf((DependencyObject)setup.Content).Contains("does not apply these settings automatically"), "first-run includes an actionable manual competitive guide without claiming automatic settings changes");
+                Check(Find<Button>(setup, "setup-competitive").IsEnabled && TextOf((DependencyObject)setup.Content).Contains("Boost applies only selected catalogue controls"), "first-run separates the settings guide from the explicitly selected automatic catalogue controls");
                 Click(setup, "setup-next");
                 CheckDialog(Check, setup, Path.Combine(artifactRoot, "release-first-run-3.png"), "first-run administrator choice");
                 var administrator = Find<CheckBox>(setup, "setup-administrator");
@@ -210,6 +210,8 @@ public static class ReleaseChecks
             Check((bool)preferences.GetType().GetProperty("PrioritiseGame").GetValue(preferences, null)
                 && !(bool)preferences.GetType().GetProperty("UnparkCores").GetValue(preferences, null), "opening the production window preserves a saved priority choice independently of CPU unparking");
             var host = (StackPanel)window.FindName("PageHost");
+            var tabs = Descendants(host).OfType<TabControl>().Single(t => Convert.ToString(t.Tag) == "tweak-tabs");
+            tabs.SelectedItem = tabs.Items.Cast<TabItem>().Single(t => Convert.ToString(t.Tag) == "All");
             Check(Descendants(host).OfType<CheckBox>().Single(c => Convert.ToString(c.Tag) == "game-priority").IsChecked == true
                 && Descendants(host).OfType<CheckBox>().Single(c => Convert.ToString(c.Tag) == "cpu-core").IsChecked == false, "manual production checkboxes reflect independent saved game priority and CPU-core selections");
         }

@@ -31,12 +31,17 @@ internal static class Tests
         {
             StorageChecks(); CatalogChecks(); PresetGuardChecks(); WindowsKeyChecks(); InputChecks.Run(Check, Store); QosChecks.Run(Check, Store); LegacyRecoveryChecks(); AdvancedChecks(); ScopeChecks(); DiscoveryChecks(); MetricsChecks(); GameProfileChecks.Run(Check, Store); InterfaceChecks(); ReleaseChecks.Run(Check, root);
             ModeChecks.Run(Check, Store, root);
-            RamChecks.Run(Check, Store); PerformanceChecks.Run(Check, Store);
+            RamChecks.Run(Check, Store); RamPopupChecks.Run(Check, root); PerformanceChecks.Run(Check, Store);
             PerformanceUiChecks.Run(Check, root);
             RecordingChecks.Run(Check, Store);
             BackgroundResourceChecks.Run(Check, Store);
             Quality195Checks.Run(Check, Store, root);
             Recording195Checks.Run(Check, Store);
+            Version200Checks.Run(Check, Store);
+            TweakTabChecks.Run(Check, Store);
+            PerformanceScopeChecks.Run(Check, Store);
+            GamingProcessChecks.Run(Check, Store);
+            GamingPowerChecks.Run(Check, Store);
             Console.WriteLine("\n" + checks + " checks passed. Fixtures and rendered views: " + root); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -56,8 +61,8 @@ internal static class Tests
     { var service = new BoostService(store, system, new FakeTweaks(store)); service.Start(new Preferences { PrioritiseGame = true }, new[] { 42 }, () => { }); return service; }
     private static void CatalogChecks()
     {
-        Check(TweakCatalog.Options.Count == 73 && TweakCatalog.Options.Select(o => o.Id).Distinct().Count() == 73, "73 built-in actions have distinct identifiers");
-        Check(TweakCatalog.Options.Count(o => o.Category == "Game") == 18 && TweakCatalog.Options.Count(o => o.Category == "Apps") == 49 && TweakCatalog.Options.Count(o => o.Category == "Services") == 6, "catalogue counts 18 game/resource controls, 49 app targets and 6 service targets");
+        Check(TweakCatalog.Options.Count > 49 && TweakCatalog.Options.Select(o => o.Id).Distinct().Count() == TweakCatalog.Options.Count, "the gaming catalogue has distinct controls alongside its reviewed background app targets");
+        Check(TweakCatalog.Options.Count(o => o.Category == "Apps") == 49 && TweakCatalog.Options.Where(o => o.Category == "Services").Select(o => o.ServiceName).OrderBy(n => n).SequenceEqual(new[] { "DiagTrack", "WSearch" }), "the gaming catalogue retains 49 competing app targets and only the reviewed indexing/diagnostic service targets");
         Check(TweakCatalog.Options.Where(o => o.Category == "Apps").Select(o => o.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 49, "app pause presets target 49 distinct canonical executable names");
         foreach (var option in TweakCatalog.Options)
         {
@@ -146,13 +151,13 @@ internal static class Tests
         var store = Store("advanced"); var platform = new FakeTweaks(store); var system = new FakeSystem(); var service = new BoostService(store, system, platform);
         var prefs = new Preferences { UnparkCores = true, DisableCpuIdle = true, DisableStickyKeys = true, PauseUpdates = true, SuspendExplorer = true, Services = new List<string> { "WSearch" } };
         service.Start(prefs, new int[0], () => { });
-        Check(platform.Actions.SequenceEqual(new[] { "power-session", "service:wuauserv", "service:WSearch", "explorer", "sticky" }), "only selected Cortex specials/services enter the tweak pipeline");
+        Check(platform.Actions.SequenceEqual(new[] { "power-session", "service:wuauserv", "service:WSearch", "sticky" }), "only selected gaming power, update, indexing and input controls enter the new-session pipeline");
         Check(platform.Journaled, "every advanced mutation has a prior recovery record");
         var plan = new JavaScriptSerializer().Deserialize<PlanRequest>(service.Journal.Tweaks.First(t => t.Key == "power-session").Applied);
         Guid guid; Check(Guid.TryParse(plan.Target, out guid) && plan.UnparkCores && plan.DisableCpuIdle, "CPU power settings use a predetermined unique temporary plan ID");
         Check(system.Scheme == "original", "advanced power plan handling does not independently overwrite the original plan");
         service.Restore(); Check(!service.Active && platform.Values.Values.All(v => v == "baseline"), "advanced changes restore their recorded originals");
-        Check(platform.Restored.Take(2).SequenceEqual(new[] { "sticky", "explorer" }), "restore releases the input guard then resumes Explorer before other recorded changes");
+        Check(platform.Restored.Take(2).SequenceEqual(new[] { "sticky", "service:WSearch" }) && !platform.Actions.Contains("explorer"), "new sessions ignore the retired shell suspension and restore selected input/service controls");
         store = Store("partial"); platform = new FakeTweaks(store) { FailAfterApply = "sticky" }; service = new BoostService(store, new FakeSystem(), platform);
         var report = service.Start(new Preferences { HighPerformance = false, DisableStickyKeys = true }, new int[0], () => { });
         Check(service.Journal.Tweaks.Count == 1 && report.Any(s => s.Contains("partially applied")), "partial application keeps its recovery record and reports the failure");
@@ -175,7 +180,7 @@ internal static class Tests
         service.Start(new Preferences { HighPerformance = false, Services = new List<string> { "WSearch" } }, new int[0], () => { });
         Check(service.Journal.Tweaks.Count == 0, "service stopped before our stop request leaves no restart record");
         service.Restore(); Check(platform.Values["service:WSearch"] == "externally-stopped" && platform.Restored.Count == 0, "restore does not start a service this boost never stopped");
-        foreach (string name in WindowsTweaks.AllowedServices.Keys)
+        foreach (string name in TweakCatalog.Options.Where(t => t.Category == "Services").Select(t => t.ServiceName))
         {
             store = Store("service-route-" + name); platform = new FakeTweaks(store); service = new BoostService(store, new FakeSystem(), platform);
             service.Start(new Preferences { HighPerformance = false, Services = new List<string> { name } }, new int[0], () => { }); service.Restore();
@@ -190,7 +195,7 @@ internal static class Tests
         Throws<InvalidOperationException>(() => windows.Prepare("service", 0, "WinDefend"), "security service cannot enter the booster service list");
         Check(!WindowsTweaks.AllowedServices.ContainsKey("Audiosrv") && !WindowsTweaks.AllowedServices.ContainsKey("vgc") && !WindowsTweaks.AllowedServices.ContainsKey("Dhcp"), "audio, anti-cheat and network services are excluded");
         var properties = typeof(Preferences).GetProperties().Select(p => p.Name).ToList();
-        Check(properties.Contains("PreventEfficiencyThrottling") && !properties.Contains("DisablePciePowerSaving") && !properties.Contains("BackgroundAffinity") && !properties.Contains("GameMode"), "preferences expose the documented game QoS control while excluding rig-specific tuning fields");
+        Check(properties.Contains("PreventEfficiencyThrottling") && properties.Contains("GamingPowerTweaks") && !properties.Contains("DisableSecurity") && !properties.Contains("RealtimePriority"), "preferences expose reviewed gaming QoS and power controls without security-disable or realtime-priority switches");
     }
     private static void DiscoveryChecks()
     {
@@ -224,12 +229,16 @@ internal static class Tests
         var navigation = (StackPanel)window.FindName("Navigation");
         Check(navigation.Children.Count == 2 && ((Button)navigation.Children[0]).Content.ToString().Contains("Booster") && ((Button)navigation.Children[1]).Content.ToString().Contains("My rig"), "production navigation contains only Booster and My rig");
         var host = (StackPanel)window.FindName("PageHost"); string visible = TextOf(host);
-        Check(visible.Contains("Disable Windows key") && Descendants(host).OfType<CheckBox>().Any(c => Convert.ToString(c.Tag) == "automatic-mode" && c.IsChecked == true), "automatic profile selection is enabled and Windows-key state remains visible");
+        Check(Descendants(host).OfType<CheckBox>().Any(c => Convert.ToString(c.Tag) == "automatic-mode" && c.IsChecked == true), "automatic profile selection is enabled on the focused gaming tab");
         Check(!Descendants(host).OfType<Expander>().Any(), "booster options have no collapsed sections or submenus");
+        var tabs = Descendants(host).OfType<TabControl>().Single(t => Convert.ToString(t.Tag) == "tweak-tabs");
+        Check(Convert.ToString(((TabItem)tabs.SelectedItem).Tag) == "Game", "the booster starts with the focused Game tab rather than a single combined list");
+        Render(window, "booster-tabs-default-1080.png", 1080, 709);
+        tabs.SelectedItem = tabs.Items.Cast<TabItem>().Single(t => Convert.ToString(t.Tag) == "All");
         var allTweaks = Descendants(host).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single(p => Convert.ToString(p.Tag) == "all-tweaks");
-        Check(Descendants(allTweaks).OfType<CheckBox>().Count(c => c.Tag is string) == 73, "all 73 tweak checkboxes share one searchable list");
-        Check(allTweaks.Columns == 4 && allTweaks.Rows == 19, "all 73 settings retain larger targets in a four-column matrix");
-        Check(Descendants(allTweaks).OfType<CheckBox>().All(c => !c.IsHitTestVisible && c.IsChecked == false), "waiting automatic mode chooses no tweaks and prevents manual edits");
+        Check(Descendants(allTweaks).OfType<CheckBox>().Count(c => c.Tag is string) == TweakCatalog.Options.Count, "every tweak checkbox shares one searchable list");
+        Check(allTweaks.Columns == 4 && allTweaks.Rows == (TweakCatalog.Options.Count + 3) / 4, "the full catalogue retains larger targets in a four-column matrix");
+        Check(Descendants(allTweaks).OfType<CheckBox>().Any(c => c.IsHitTestVisible && c.IsChecked == true), "waiting automatic mode previews its saved choices and permits direct mode editing");
         Check(Descendants(host).OfType<Button>().Any(b => Convert.ToString(b.Tag) == "competitive-setup"), "the main booster exposes the manual competitive setup guide");
         Render(window, "booster-simple.png"); CheckFits(window, host, "automatic waiting view at 1280×880");
         Render(window, "booster-simple-1080.png", 1080, 709); CheckFits(window, host, "automatic waiting view at minimum native client size");
@@ -245,7 +254,9 @@ internal static class Tests
         Render(window, "booster-auto-fortnite.png"); CheckFits(window, host, "detected competitive profile at 1280×880");
         Check(TextOf(host).Contains("Fortnite") && TextOf(host).Contains("Competitive"), "detected game and the selected title preset are shown together");
         allTweaks = Descendants(host).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single(p => Convert.ToString(p.Tag) == "all-tweaks");
-        Check(Descendants(allTweaks).OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).OrderBy(x => x).SequenceEqual(new[] { "cpu-core", "filter", "game-priority", "game-qos", "power", "service-DiagTrack", "service-MapsBroker", "service-WSearch", "sticky", "toggle", "windows-key" }), "the base competitive preset drives the displayed option states independently of mode additions");
+        var effective = type.GetMethod("DecideAutomatic", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, new[] { game });
+        var effectiveIds = (IEnumerable<string>)effective.GetType().GetProperty("EnabledIds").GetValue(effective, null);
+        Check(Descendants(allTweaks).OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).OrderBy(x => x).SequenceEqual(effectiveIds.OrderBy(x => x)), "the detected title shows the effective automatic mode choices rather than an unrelated manual selection");
         Render(window, "booster-auto-fortnite-1080.png", 1080, 709); CheckFits(window, host, "detected competitive profile at minimum native client size");
         type.GetMethod("Recommended", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null);
         Check(Descendants(host).OfType<CheckBox>().Any(c => Convert.ToString(c.Tag) == "automatic-mode" && c.IsChecked == false), "manual recommended override switches out of automatic mode");

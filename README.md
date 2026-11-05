@@ -1,79 +1,59 @@
-# LAWMURF Tweaks — Booster Edition 1.9.5
+# LAWMURF Tweaks — Booster Edition 2.0.0
 
-Windows gaming booster with **Booster** and **My rig** pages, automatic game profiles, three boost modes, first-run setup and background tray controls. The **73 controls** include reversible background CPU, memory-priority and EcoQoS policies. Search by name or executable, filter by category or selected controls, keep chosen apps running and choose a mode per game. Larger selection targets remain accessible through scrolling. The interface uses solid black, white and grayscale colours with square corners.
+Windows gaming booster with **81 gaming-focused controls**, category tabs, automatic game profiles, three boost modes, measured RAM popups and FPS recordings. The catalogue targets game CPU scheduling, power response, memory pressure, competing background activity, capture overhead and game input. Every control explains its game relevance and links a source. **All controls are available in Open, Performance and Ultimate performance**, as well as manual selections.
 
-This app aims to reduce optional background activity during gameplay. Results depend on the game and running apps; **no FPS or latency improvement has been benchmarked or promised**. This is an **unsigned release candidate**. Publisher signing and independent Windows/game checks remain in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+The performance audit removed **65 entries** from the earlier 133-control candidate and added **13 gaming controls**. Explorer appearance, desktop themes, advertising/privacy switches, clipboard clearing, shell suspension, separate Game Desktop and four unrelated service targets are absent from the active catalogue. Old recovery records can still restore earlier changes.
+
+Results depend on hardware, cooling, game and background load; **no FPS or latency gain has been benchmarked or promised**. Input guards preserve gameplay continuity and pointer behaviour rather than increasing frame rate. This is an unsigned release candidate; independent Windows/game validation and signing remain in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
 
 ## Install or run portable
 
-Requires Windows 10/11 x64 and .NET Framework 4.8 or compatible newer Framework. The .NET SDK is not required. Use [Microsoft's runtime download](https://dotnet.microsoft.com/en-us/download/dotnet-framework) if needed.
+Requires Windows 10/11 x64 and .NET Framework 4.8 or a compatible newer Framework. A .NET SDK is not required.
 
-- **Installer:** run `LawmurfTweaks-Setup-1.9.5.exe`. It installs offline for your account at `%LOCALAPPDATA%\Programs\LawmurfTweaks`, offers shortcuts and adds a Windows Installed apps entry. Installation does not enable Windows startup.
-- **Portable:** extract `LawmurfTweaks-v1.9.5-booster-win-x64.zip` into a writable folder and run `LawmurfTweaks.exe`.
-- **GitHub source:** extract `LawmurfTweaks-v1.9.5-github-source.zip`. See [PUBLISHING.md](PUBLISHING.md) for the prepared Windows CI and draft-release workflows. No repository or release is created automatically.
+- **Installer:** `LawmurfTweaks-Setup-2.0.0.exe`, an offline per-user installer for `%LOCALAPPDATA%\Programs\LawmurfTweaks`. Startup remains optional.
+- **Portable:** extract `LawmurfTweaks-v2.0.0-booster-win-x64.zip` and run `LawmurfTweaks.exe`.
+- **Source:** `LawmurfTweaks-v2.0.0-github-source.zip`; see [PUBLISHING.md](PUBLISHING.md). No GitHub publication happens automatically.
 
-## Three boost modes
+Installer, portable and source packages include [the complete feature inventory](FEATURES-2.0.0.md). End-user packages include the pinned PresentMon recorder for offline use.
 
-With **Choose tweaks automatically** enabled, select a default mode above the grid. The detected game chooses its baseline game controls; the mode adds background-app and resource policies. **Performance** is the default reviewed during setup. A mode set for an individual title in **Games** takes precedence over the default.
+## Tabs and automatic modes
 
-| Mode | Background app policy | Pause groups | Resource-policy groups |
-|---|---|---|---|
-| **Ultimate performance** | Broadest reviewed app reduction, including optional chat/music. Requests available game power, core-unparking, Above normal priority and HighQoS for every tier. Eligible targets that stay running can receive lower CPU/memory priority and EcoQoS. | 49 | 49 |
-| **Performance** | Pauses optional browser, work, search and sync apps. Requests game priority and HighQoS for every tier. Preserves Discord, Spotify, Teams, Zoom, Slack, WhatsApp, Phone Link, Telegram and Signal from both pause and resource policies. | 40 | 40 |
-| **Open** | Keeps visible apps running. Unfocused work/browser apps can receive lower CPU/memory priority and EcoQoS; their resource settings restore when focused. Pauses selected utilities only when their family has no visible window. Communication and music remain available. | 9 | 40 |
+The tabs are **Game (5), CPU & Power (14), Memory (3), Input (5), Recording (3), Apps (49) and Services (2)**, with additional **All** and **Selected** views. Search combines with the active tab. Category counts refer to independently selectable controls; aliases and process instances do not inflate them.
 
-Open's pause list is OneDrive, Dropbox, Google Drive, Nextcloud, qBittorrent, Adobe Creative Cloud, Rainmeter, Everything search and MEGA Desktop. A visible window protects its supported app family from suspension. Open's separate resource policy keeps eligible unfocused work/browser apps running with less scheduling priority. Every mode excludes foreground families, detected games, the booster, essential Windows components, driver tools, supported launchers and anti-cheat. NVIDIA/AMD tools and OBS remain protected. Only reviewed, accessible targets in the current Windows session are eligible.
+With **Choose tweaks automatically** enabled, select the default mode, then edit controls directly in its tabs. Each mode saves its own enabled/disabled overrides, applies them on game detection and restores owned changes when gameplay ends. Before gameplay the grid previews the mode configuration; browsing or editing starts no boost. **Customise modes** offers a detailed tabbed editor and **Reset this mode**. Restore an active boost before editing.
 
-**Pausing suspends eligible processes; it does not terminate or uninstall apps.** Audio, calls, browser tabs, autosave, mail, syncing and transfers in paused apps stop progressing until restoration. Unsaved work stays in memory. Helpers with other names can continue. Choose Performance to retain communication apps, Open to retain most visible apps, or manual control for individual exceptions.
+A game's explicit mode in **Games** takes precedence over the default. The caption identifies the effective mode being edited. **Keep apps running** exceptions apply after mode choices and protect the supported app family from both suspension and resource policies. Manual selections remain separate.
 
-Pause and resource targets share one process snapshot per pass. Automatic sessions also consider later-started eligible apps at normal detection intervals, usually every four seconds. Pause attempts are limited per process identity. Resource controls skip apps actually paused by this session; they can reduce the priority of an eligible app that remains running instead. Foreground changes trigger restoration of owned resource settings for that family; losing focus can make it eligible again. Inaccessible, protected, already suspended and foreground targets are skipped. Mode changes restore the previous session before another starts; pending restoration blocks replacement.
-
-**Keep apps running** excludes a chosen app and its supported aliases from automatic pause and resource policies in all three modes. Restore an active boost before editing; changes apply on the next boost. Manual selections remain independent. In **Games**, choose **Use default mode**, **Open**, **Performance** or **Ultimate performance** for each tracked executable. Changing the default does not replace an active game's explicit override.
-
-## Game-based choices and manual control
-
-Baseline game presets are Competitive (11 controls), Simulation/strategy (10), General (7) and Light touch (5). Mode app groups, resource controls and optional RAM control are added. Before personal exclusions, a competitive title shows **64 / 55 / 23 selected actions** in Ultimate / Performance / Open. Selection counts are policy choices, not counts of successful changes or performance scores. Waiting for a game selects no automatic actions.
-
-The base Competitive preset selects the temporary gaming power plan, AC core unparking, Above normal game priority, HighQoS, Windows-key blocking, three accessibility-shortcut guards and optional search, diagnostic and offline-map service pauses. Simulation/strategy omits only the offline-map pause. General uses power, the four input guards and search/diagnostic pauses. Light touch keeps the current plan, uses the four input guards and pauses optional diagnostic collection. Performance and Ultimate now add game priority and HighQoS to every tier; Ultimate also requests gaming power and core unparking for every tier. All modes add reviewed background CPU/memory/EcoQoS policies. Performance and Ultimate retain one-time pressure-aware trimming of successfully paused apps; Open leaves working-set trimming off. No mode automatically clears the clipboard, pauses Windows Update, suspends Explorer, disables CPU idle or launches a separate desktop.
-
-Built-in recognition covers **24 titles through 35 exact executable aliases**: Fortnite, Valorant, Counter-Strike 2, Apex Legends, PUBG, Overwatch 2, Call of Duty, Rainbow Six Siege, Microsoft Flight Simulator, Microsoft Flight Simulator 2024, Cities: Skylines, Cities: Skylines II, Civilization VI, Assetto Corsa, Cyberpunk 2077, Elden Ring, Baldur's Gate 3, Red Dead Redemption 2, Grand Theft Auto V, Stardew Valley, Terraria, Balatro, Celeste and Among Us. Local Steam/Epic manifests are also imported. Use **Games** to add or correct a gameplay executable. Launchers, arbitrary `java.exe` and generic `Shipping.exe` names are not treated as games.
-
-Tracked games use full executable-path matching. Detection checks the current Windows session and process creation time; inaccessible/protected games can remain undetected. The foreground game takes precedence. While a non-game app is foreground, the previously selected running game remains selected. Two consecutive empty detections confirm exit, normally about eight seconds. A fresh process instance can start a new session for the same title.
-
-Turn off **Choose tweaks automatically** for individual manual choices. The active session restores first; saved manual selections remain separate. **Manual recommended** selects five controls: Gaming power plan, Disable Windows key and the three accessibility-shortcut guards. It preserves manual Auto-boost and clears other actions. In **Games**, manual Auto-boost can apply saved choices on detection. Three-mode policies apply to automatic profiles; manual choices operate individually.
-
-## The 73 controls
-
-The catalogue has **18 game/resource controls, 49 named app-pause presets and 6 service pauses**. Every PC gets the same catalogue; CPU/GPU models do not choose tweaks. Permissions, Windows support and installed software determine availability. A live session line shows process counts for successful pauses and active resource controls, with the measured RAM result when available. **Activity** reports applied and skipped results separately from selections. Search matches names, descriptions and supported executable aliases; category filters include **Game**, **Apps**, **Services** and **Selected**.
-
-| Game control | Session behaviour |
+| Mode | Default background behaviour |
 |---|---|
-| Gaming power plan | Uses High performance; restores the previous plan. CPU settings use a copied session plan. |
-| Enable CPU Core | Keeps cores unparked on AC power. Separate from priority. |
-| Game priority | Requests Above normal for tracked game processes, preserving existing higher priorities. |
-| Game QoS | Requests High QoS by disabling execution-speed throttling. Unsupported/protected/already configured processes are skipped. |
-| Lower background CPU priority | Requests Below normal priority for eligible unfocused work/browser apps; existing lower priorities stay lower. Apps keep running. |
-| Lower background memory priority | Gives eligible background pages low priority so Windows can prefer other pages under memory pressure. Does not empty working sets or reserve RAM. |
-| Background app EcoQoS | Requests energy-efficient execution for eligible unfocused apps; work can take longer. Support depends on Windows. Unrelated flags are preserved. |
-| Disable CPU Sleep Mode | Manual: disables AC processor idle states. Can increase heat and reported CPU usage. |
-| Disable Windows key | Blocks Windows keys while a tracked game has focus. Does not record keyboard input. |
-| Block Sticky Keys shortcut | Prevents the repeated-Shift prompt only if the feature was off. |
-| Block Filter Keys shortcut | Prevents the held-right-Shift prompt, preserving an enabled feature and timing. |
-| Block Toggle Keys shortcut | Prevents the held-Num-Lock prompt while preserving an enabled feature. |
-| Disable pointer acceleration | Manual aiming preference; preserves speed and thresholds. Raw-input games bypass it. |
-| Clean background-app RAM | One-shot working-set trim of eligible selected apps, with measured before/after results. Automatic Performance/Ultimate check memory pressure first. Reloading pages later can cause stutter. |
-| Clear clipboard | Manual irreversible one-shot action; history/cloud clipboard are unchanged. |
-| Pause automatic updates | Manual idle Windows Update pause; administrator required, servicing/pending restarts excluded. |
-| Pause Windows Explorer | Manual suspension of the verified shell; requires the restore shortcut. |
-| Use Game Desktop | Manual direct-executable launch on a separate desktop with return controls. |
+| Ultimate performance | Broadest optional-app reduction, including selected chat/music groups. Requests game power, unparking, priority and HighQoS, with pressure-aware RAM trimming. |
+| Performance | Reduces optional browser/work/sync activity and requests game priority/HighQoS. Preserves communication/music groups. Uses pressure-aware RAM trimming. |
+| Open | Preserves visible app families. Eligible unfocused work/browser processes can receive lower CPU/memory priority and EcoQoS. Pauses only reviewed windowless utilities; leaves RAM trimming off. |
 
-App groups: Chrome, Edge, Firefox, Brave, Opera/Opera GX, Spotify, Discord, Teams, Zoom, Slack, WhatsApp, OneDrive, Dropbox, Adobe Creative Cloud, Phone Link, Notion, Visual Studio Code, Cursor, Visual Studio, Word, Excel, PowerPoint, Acrobat/Reader, Photoshop, Illustrator, Lightroom, Figma, Postman, Obsidian, Telegram, Signal, Rainmeter, classic Outlook, Thunderbird, Google Drive, Nextcloud, qBittorrent, Vivaldi, Waterfox, Notepad++, Sublime Text, IntelliJ IDEA, PyCharm, WebStorm, JetBrains Rider, Android Studio, GitHub Desktop, Everything search and MEGA Desktop. Aliases count once per group. New Outlook, shared Edge WebView processes, generic Java/Node/Python processes, IDE build/debug helpers and unrelated Adobe helpers are excluded. Google Drive streamed-file access can pause with syncing.
+The 49/40/9 pause-group and 49/40/40 resource-group policies remain available before personal exceptions. Foreground families, games, the booster, Windows essentials, drivers, launchers, OBS and anti-cheat are protected. Pausing suspends an eligible process; it does not uninstall or terminate it. Paused calls, downloads, autosave and syncing wait until restoration.
 
-The three background resource controls are journaled before changes and restore original values for the same process instance. Restoration preserves identifiable later edits. Foreground families regain their owned resource settings; pending restoration remains available to retry. These controls manage competing work and memory-page priority, so their effect depends on actual background load. They do not guarantee additional FPS, reserve RAM or change GPU clocks.
+## New game performance controls
 
-**Other apps** lists additional eligible visible applications for manual selection; these dynamic entries do not inflate the fixed count. Manual app selections pause matching eligible processes present at boost start without later-app tracking.
+The 13 additions are:
 
-Services: Windows Search (`WSearch`), Program Compatibility Assistant (`PcaSvc`), Connected User Experiences (`DiagTrack`), Print Spooler (`Spooler`), Downloaded Maps Manager (`MapsBroker`) and Fax (`Fax`). Their indexing, compatibility monitoring, diagnostics, printing, offline-map or fax features pause. Only installed, running, stoppable services without active dependants are stopped; startup types remain unchanged. Audio, networking, security and anti-cheat services are excluded. Standard-access sessions skip actions needing administrator access and report them. SysMain is absent; older journals can still restore it.
+- **CPU performance:** minimum and maximum processor performance, boost mode, energy-performance preference, latency-hint performance and the plan's maximum-frequency ceiling.
+- **Device power:** PCIe link-state power saving, storage idle timeout and wireless maximum-performance policy.
+- **Game process:** normal memory-page priority for games whose priority was lowered, and honouring timer requests already made by a game on Windows 11.
+- **Game configuration:** Windows Game Mode and background replay recording.
+
+The nine new power controls write only AC values in a copied session plan and leave the original plan intact. They preserve the copied base plan's battery values. Selecting Gaming power plan can choose a High performance base with its own battery policy. Individual unsupported or already-configured values are reported; no unsupported value is assumed to improve performance. Lower power-saving limits can increase heat and cause thermal throttling. These controls do not overclock hardware. Compare settings on the actual machine.
+
+Memory priority is a page-retention hint, not a RAM reservation. Honouring timer requests does not create a new timer request, force a timer resolution or modify boot settings. Protected or inaccessible game processes are skipped. Process controls restore for the same PID and creation time and preserve detectable later edits.
+
+Windows Game Mode and capture preferences use allowlisted per-user values. The game/capture component may need a restart before a changed preference has an effect; the app does not force it. New advanced controls are opt-in in every mode. Game capture, user DVR and background replay are separate preferences with overlapping effects, not three guaranteed gains.
+
+## Retained controls and recovery
+
+Game scheduling, temporary power/unparking, background CPU/memory/EcoQoS, pressure-aware working-set trimming, optional idle Windows Update pause, input guards and reviewed app pauses remain available. The only service targets are **Windows Search indexing** and **Connected User Experiences**; they matter when doing competing work and may provide no benefit while idle. Audio, security, networking, drivers and anti-cheat services remain excluded.
+
+Each changed setting enters the recovery journal before mutation. Restoration compares owned state and preserves detectable later edits. Unsupported operations, no-ops and failed restoration are reported separately from selections. A pending restoration blocks replacement by another boost.
+
+Saved older selections are filtered before a new boost: removed Windows preferences, clipboard/shell/desktop flags and retired services cannot run from legacy settings. Recovery uses a separate compatibility path so changes made by an older version can still return to their saved originals.
 
 ## Setup, tray and competitive guide
 
@@ -81,13 +61,13 @@ First-run setup has five steps: automatic/manual and boost mode, Competitive set
 
 The administrator request is off by default, occurs only after Finish and applies to that setup session. Declining keeps standard access available. Startup never silently requests elevation. **Settings → App info → Review setup** reopens the wizard when no boost is active.
 
-**Competitive setup** is a manual seven-entry guide across four pages: Game Mode, background recording, windowed-game optimisations, NVIDIA Reflex, optional GPU-scheduling comparison, Do not disturb and Steam background downloads. It opens Windows settings or official guidance; Boost does not apply or count these among the 73 actions. Review per game. GPU scheduling is not assumed better for every game; Reflex is configured inside supported games.
+**Competitive setup** is a manual seven-entry guide across four pages: Game Mode, background recording, windowed-game optimisations, NVIDIA Reflex, optional GPU-scheduling comparison, Do not disturb and Steam background downloads. The guide opens Windows settings or official guidance and is not counted as additional tweaks. Only selected catalogue controls are applied by Boost; Game Mode and capture preferences also have catalogue entries. Review per game. GPU scheduling is not assumed better for every game; Reflex is configured inside supported games.
 
 Closing the window keeps detection/restoration available in the tray when **Run in background** is enabled. Double-click the icon or use Open, Boost, Restore, Settings and Exit. Minimised/hidden windows collect telemetry less frequently. **Exit** restores first; failure keeps the app available to retry. Starting the same copy again opens its existing window. **Start with Windows** is optional and off by default; an additional preference starts hidden after setup. No Windows service or scheduled task is installed.
 
 ## RAM results and on-screen notifications
 
-On-screen popups show boost activation, RAM optimisation and restoration without taking keyboard focus. A game-end summary appears after confirmed exit. Popups also work while the main window is in the tray; availability over exclusive fullscreen games depends on Windows and the game's display mode. They dismiss automatically or when clicked. Use **Settings → Show on-screen boost popups** to turn them off; the latest game result remains in **Performance & FPS**.
+On-screen popups show boost activation, RAM optimisation and restoration without taking keyboard focus. The upgraded boost popup gives the measured RAM reduction a large MB readout, with before/after working-set values and the measured process count. Zero reduction, trimming off, skipped optimisation and unavailable measurements have distinct messages; the app does not invent RAM savings. A game-end summary appears after confirmed exit. Popups also work while the main window is in the tray; availability over exclusive fullscreen games depends on Windows and the game's display mode. They dismiss automatically or when clicked. Use **Settings → Show on-screen boost popups** to turn them off; the latest game result remains in **Performance & FPS**.
 
 RAM optimisation touches eligible selected background apps only. Game processes, foreground app families and protected Windows, launcher, driver and anti-cheat processes are excluded. Automatic RAM work happens once at boost start when physical memory use is at least 80%; normal game detection does not repeatedly empty working sets. Open leaves it off, and manual selection can request a one-time trim without the automatic pressure threshold. The app does not purge the system file cache or standby list.
 
@@ -111,7 +91,7 @@ FPS is application presentation cadence (`MsBetweenPresents`) on the main presen
 
 Changes are journaled locally before application. Restoration checks process PID/start time or expected settings and preserves identifiable later edits. A recovery helper can restore after an unexpected exit; its generation identifies the owning session. Pending recovery prevents replacement. Input guards release on focus loss, restore and exit, reapplying only during the active game session. Enabled accessibility features and unrelated preferences are preserved.
 
-Use **Restore** or **Ctrl+Alt+F12** to end a boost. A selected checkbox does not establish success; check Activity. One-shot manual actions such as clipboard clearing cannot be undone.
+Use **Restore** or **Ctrl+Alt+F12** to end a boost. A selected checkbox does not establish success; check Activity. Working-set trimming is a one-shot action; pages can reload when an app needs them again.
 
 Installed data is in `%LOCALAPPDATA%\LawmurfTweaks\Data`; portable data is adjacent `Data`. Settings, history, logs and journals stay local. No account, telemetry upload, driver download or Internet updater is bundled. **Export diagnostics** creates a local file for review; the app does not send it. **My rig** reads hardware/telemetry without installing drivers. Detection can be incomplete and adapters can include disconnected devices.
 
@@ -129,6 +109,8 @@ Uses Windows' .NET Framework compiler without NuGet, npm or a .NET SDK. On the f
 Tests use isolated fixtures and fake native mutations for mode policies, newly started processes, identity races, restoration, mode changes, setup migration/rollback and recovery. Production WPF pages and all three modes render at minimum size without showing windows. Native telemetry/snapshots are read-only. Tests do not pause live apps, change Windows settings, install the app, request UAC, open external links or launch games. Live install, startup, tray, UAC, anti-cheat compatibility and repeatable frame-time benchmarks remain independent checks. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## References
+
+Game controls were researched against Microsoft power-management and process-policy documentation, hardware-vendor guidance and primary OBS capture code. Every active control links its mechanism/source in [FEATURES-2.0.0.md](FEATURES-2.0.0.md). Documentation of a mechanism is not benchmark evidence for this app.
 
 Classic booster scope draws on Razer's [Cortex guide](https://dl.razerzone.com/master-guides/RazerCortex/v10.5/CortexOMG-ENG.pdf) and [overview](https://www.razer.com/gb-en/cortex/booster). This independent app is unaffiliated and does not reproduce Razer's proprietary algorithm.
 

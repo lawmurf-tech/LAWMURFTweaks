@@ -10,6 +10,8 @@ namespace LawmurfTweaks
         public string Title { get; set; }
         public string Description { get; set; }
         public string Category { get; set; }
+        public string PerformanceReason { get; set; }
+        public string SourceUrl { get; set; }
         public bool Recommended { get; set; }
         public bool Irreversible { get; set; }
         public string ServiceName { get; set; }
@@ -40,11 +42,10 @@ namespace LawmurfTweaks
             list.Add(Game("cpu-core", "Enable CPU Core", "Keep cores unparked on AC power in a temporary session plan. Game process priority is controlled separately. Uses more power; restores your original plan.", p => p.UnparkCores, (p, v) => p.UnparkCores = v));
             list.Add(Game("game-priority", "Prioritise game CPU", "Set tracked game processes to Above normal CPU scheduling priority, independently of core unparking. Higher existing priorities are preserved. Restores the original priority for the same process.", p => p.PrioritiseGame, (p, v) => p.PrioritiseGame = v));
             list.Add(Game("game-qos", "Prevent game efficiency throttling", "Request Windows HighQoS for tracked game processes during the session. Keeps other power-throttling flags intact and restores the saved state. Foreground games often already use HighQoS; no FPS gain is promised. Unsupported or protected processes are skipped.", p => p.PreventEfficiencyThrottling, (p, v) => p.PreventEfficiencyThrottling = v));
+            list.Add(Game("game-memory", "Restore normal game memory priority", "Raise a tracked game's below-normal memory-page priority to Windows Normal (5). This lets Windows prefer its pages over low-priority background pages under memory pressure. Existing normal priority is unchanged; no memory is reserved. Restores for the same process instance.", p => p.NormalGameMemoryPriority, (p, v) => p.NormalGameMemoryPriority = v));
+            list.Add(Game("game-timer", "Honour game timer requests", "On Windows 11, stop ignoring timer-resolution requests already made by the tracked game. Does not request a new resolution or change a system-wide timer. Useful only if Windows had suppressed the game's own request; more wake-ups can use more power. Restores the owned flag.", p => p.HonorGameTimerResolution, (p, v) => p.HonorGameTimerResolution = v));
             list.Add(Game("cpu-idle", "Disable CPU Sleep Mode", "Disable CPU idle states in a copied session plan on AC power. Higher heat/power use; CPU readings may appear near 100%.", p => p.DisableCpuIdle, (p, v) => p.DisableCpuIdle = v));
-            var clipboard = Game("clipboard", "Clear clipboard", "Discard current clipboard contents once per boost. Cannot be undone; clipboard history is unchanged. Little performance benefit.", p => p.ClearClipboard, (p, v) => p.ClearClipboard = v); clipboard.Irreversible = true; list.Add(clipboard);
             list.Add(Game("updates", "Pause automatic updates", "Temporarily stop idle Windows Update. Administrator required; detected servicing and pending restarts are skipped.", p => p.PauseUpdates, (p, v) => p.PauseUpdates = v));
-            list.Add(Game("explorer", "Pause Windows Explorer", "Suspend the desktop shell and taskbar until restore. Requires the Ctrl+Alt+F12 restore shortcut.", p => p.SuspendExplorer, (p, v) => p.SuspendExplorer = v));
-            list.Add(Game("game-desktop", "Use Game Desktop", "Launch a selected direct .exe on a separate desktop using Boost & launch. A return control window stays available. Some games require their normal launcher.", p => p.GameDesktop, (p, v) => p.GameDesktop = v));
             list.Add(Game("ram", "Clean background-app RAM", "Trim eligible selected apps once and report measured working-set reduction. Automatic modes require at least 80% RAM use and successfully paused apps. Pages reload later; this can cause stutter.", p => p.TrimWorkingSets, (p, v) => p.TrimWorkingSets = v));
             list.Add(Game("sticky", "Block Sticky Keys shortcut", "Prevent the five-Shift activation prompt while a tracked game is focused. Enabled accessibility features are preserved. Restores on focus loss or session end.", p => p.DisableStickyKeys, (p, v) => p.DisableStickyKeys = v, true));
             list.Add(Game("filter", "Block Filter Keys shortcut", "Prevent the held-right-Shift activation prompt while a tracked game is focused. Does not turn off Filter Keys if you use it. Restores on focus loss or session end.", p => p.DisableFilterShortcut, (p, v) => p.DisableFilterShortcut = v, true));
@@ -111,18 +112,72 @@ namespace LawmurfTweaks
                 { "MapsBroker", "Downloaded offline maps are unavailable until restore." },
                 { "Fax", "Fax sending and receiving are unavailable until restore." }
             };
-            foreach (var service in WindowsTweaks.AllowedServices)
+            foreach (var service in WindowsTweaks.AllowedServices.Where(service => service.Key == "WSearch" || service.Key == "DiagTrack"))
             {
                 string name = service.Key;
                 list.Add(new TweakDefinition { Id = "service-" + name, Title = "Pause " + service.Value, Category = "Services", ServiceName = name,
-                    Description = impacts[name] + " Administrator required; only stops if installed, running and unused by dependent services.",
+                    Description = impacts[name] + " Reduces competing background work only while this service is active; no benefit is assumed for an idle service. Administrator required; only stops if installed, running and unused by dependent services.",
+                    PerformanceReason = name == "WSearch" ? "Pause active file/email indexing that can compete with game CPU and storage reads; idle indexing has little effect." : "Pause active diagnostic collection that can compete for CPU and storage bandwidth; idle collection has little effect.",
+                    SourceUrl = "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services",
                     GetValue = p => p.Services.Contains(name, StringComparer.OrdinalIgnoreCase),
                     SetValue = (p, value) => { p.Services.RemoveAll(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase)); if (value) p.Services.Add(name); } });
+            }
+            foreach (var setting in WindowsSettingsCatalog.Options)
+            {
+                string id = setting.Id;
+                list.Add(new TweakDefinition { Id = id, Title = setting.Title, Description = setting.Description, Category = setting.Category, PerformanceReason = setting.Description, SourceUrl = setting.SourceUrl,
+                    GetValue = p => p.WindowsSettings.Contains(id, StringComparer.Ordinal),
+                    SetValue = (p, value) => { p.WindowsSettings.RemoveAll(n => String.Equals(n, id, StringComparison.Ordinal)); if (value) p.WindowsSettings.Add(id); } });
+            }
+            foreach (var control in GamingPowerCatalog.Options)
+            {
+                string id = control.Id;
+                list.Add(new TweakDefinition { Id = id, Title = control.Title, Description = control.Description, Category = control.Category,
+                    PerformanceReason = control.Description, SourceUrl = control.SourceUrl,
+                    GetValue = p => p.GamingPowerTweaks.Contains(id, StringComparer.Ordinal),
+                    SetValue = (p, value) => { p.GamingPowerTweaks.RemoveAll(n => String.Equals(n, id, StringComparison.Ordinal)); if (value) p.GamingPowerTweaks.Add(id); } });
             }
             return list;
         }
         private static TweakDefinition Game(string id, string title, string note, Func<Preferences, bool> read, Action<Preferences, bool> write, bool recommended = false)
-        { return new TweakDefinition { Id = id, Title = title, Description = note, Category = "Game", GetValue = read, SetValue = write, Recommended = recommended }; }
+        {
+            string category = new[] { "power", "cpu-core", "cpu-idle", "background-cpu", "background-eco" }.Contains(id) ? "CPU & Power"
+                : new[] { "windows-key", "sticky", "filter", "toggle", "mouse-acceleration" }.Contains(id) ? "Input"
+                : new[] { "ram", "background-memory", "game-memory" }.Contains(id) ? "Memory" : "Game";
+            return new TweakDefinition { Id = id, Title = title, Description = note, Category = category,
+                PerformanceReason = PerformanceReason(id), SourceUrl = PerformanceSource(id), GetValue = read, SetValue = write, Recommended = recommended };
+        }
+        private static string PerformanceReason(string id)
+        {
+            switch (id)
+            {
+                case "power": return "Use an available performance-oriented power plan to reduce power-saving limits during CPU-bound gameplay; thermal limits still apply.";
+                case "cpu-core": return "Avoid core-parking wake-up transitions during game CPU bursts on AC power; consumes more power and can increase heat.";
+                case "cpu-idle": return "Avoid processor idle-state exit latency during gameplay; extra heat or thermal throttling can make performance worse.";
+                case "game-priority": return "Give the game a scheduling preference over normal-priority background threads when CPU time is contested.";
+                case "game-qos": return "Avoid energy-efficiency execution throttling for the game, without raising it above Windows security protections.";
+                case "game-memory": return "Restore normal page-retention priority for game memory that was lowered, reducing its eviction preference under memory pressure.";
+                case "game-timer": return "Let the game use its own existing timer-resolution request when Windows had ignored it; this does not force a timer value.";
+                case "ram": return "Reclaim eligible inactive background working-set pages under memory pressure; reports measured net reduction, with reload/stutter trade-offs.";
+                case "background-memory": return "Prefer reclaiming eligible background pages over normal-priority game pages under memory pressure.";
+                case "background-cpu": return "Reduce CPU scheduling competition from eligible unfocused work and browser processes while they keep running.";
+                case "background-eco": return "Request efficient execution for competing background tasks; the game and foreground application are excluded.";
+                case "updates": return "Pause an idle update service to avoid new download or servicing work competing with game CPU, storage and network activity.";
+                case "mouse-acceleration": return "Provide a consistent pointer response for games using Windows pointer input; raw-input games bypass it and FPS is unchanged.";
+                default: return "Prevent Windows or accessibility shortcut prompts from interrupting focused gameplay; enabled accessibility features are preserved. This is gameplay continuity, not an FPS claim.";
+            }
+        }
+        private static string PerformanceSource(string id)
+        {
+            if (id == "game-memory" || id == "background-memory") return "https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-memory_priority_information";
+            if (id == "game-qos" || id == "game-timer" || id == "background-eco") return "https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation";
+            if (id == "game-priority" || id == "background-cpu") return "https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities";
+            if (id == "power" || id == "cpu-core" || id == "cpu-idle") return "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/processor-power-management-settings";
+            if (id == "mouse-acceleration") return "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow";
+            if (id == "ram") return "https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-emptyworkingset";
+            if (id == "updates") return "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services";
+            return "https://learn.microsoft.com/en-us/windows/win32/dxtecharts/disabling-shortcut-keys-in-games";
+        }
         private static void EnsureResourceTargets(Preferences preferences, bool enabled)
         {
             if (!enabled || preferences.BackgroundResourceApps.Count != 0) return;
@@ -132,7 +187,9 @@ namespace LawmurfTweaks
         {
             var names = new[] { name }.Concat(aliases).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             list.Add(new TweakDefinition { Id = "app-" + name.ToLowerInvariant(), Title = "Pause " + title, Category = "Apps", ProcessName = name, ProcessNames = names,
-                Description = note + " Exact accessible process names only; foreground/game/protected families are preserved. Automatic modes also track later-started targets. Restored afterwards.",
+                PerformanceReason = "Pause active optional background CPU, rendering, memory, storage or network work that could compete with gameplay. An idle app may have little effect; foreground/game/protected families stay available.",
+                SourceUrl = "https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities",
+                Description = note + " Reduces contention only when this app has competing work; no FPS gain is assumed for idle apps. Exact accessible process names only; foreground/game/protected families are preserved. Automatic modes also track later-started targets. Restored afterwards.",
                 GetValue = p => p.SuspendApps && names.Any(n => p.BackgroundApps.Contains(n, StringComparer.OrdinalIgnoreCase)),
                 SetValue = (p, value) => { p.BackgroundApps.RemoveAll(n => names.Contains(n, StringComparer.OrdinalIgnoreCase)); if (value) { p.SuspendApps = true; p.BackgroundApps.AddRange(names); } else if (p.BackgroundApps.Count == 0) p.SuspendApps = false; } });
         }

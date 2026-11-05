@@ -19,6 +19,7 @@ namespace LawmurfTweaks
         private readonly HashSet<string> backgroundAttempts = new HashSet<string>();
         private readonly HashSet<int> priorityAttempts = new HashSet<int>();
         private readonly HashSet<int> qosAttempts = new HashSet<int>();
+        private readonly HashSet<string> gamingPolicyAttempts = new HashSet<string>();
         public BoostJournal Journal { get; private set; }
         public RamOptimizationResult LastRamOptimization { get; private set; }
         public bool Active { get { return Journal != null; } }
@@ -55,9 +56,10 @@ namespace LawmurfTweaks
             if (Active) return report;
             priorityAttempts.Clear();
             qosAttempts.Clear();
+            gamingPolicyAttempts.Clear();
             backgroundAttempts.Clear();
             resourceAttempts.Clear(); resourceRestoreWarnings.Clear();
-            prefs.Normalize();
+            prefs = PerformanceScope.ForSession(prefs);
             LastRamOptimization = new RamOptimizationResult { Requested = prefs.TrimWorkingSets, Automatic = prefs.PressureAwareRamTrim };
             if (prefs.BlockWindowsKey) store.Delete("desktop-key-guard.off"); else store.Write("desktop-key-guard.off", true);
             Journal = new BoostJournal { Generation = Guid.NewGuid().ToString("N"), StartedUtc = DateTime.UtcNow, Options = new JavaScriptSerializer().Deserialize<Preferences>(new JavaScriptSerializer().Serialize(prefs)) };
@@ -66,7 +68,7 @@ namespace LawmurfTweaks
             catch { store.Delete("boost-journal.json"); Journal = null; throw; }
             if (prefs.HasPowerTweaks)
             {
-                var request = new PlanRequest { Target = Guid.NewGuid().ToString(), HighPerformance = prefs.HighPerformance, UnparkCores = prefs.UnparkCores, DisableCpuIdle = prefs.DisableCpuIdle };
+                var request = new PlanRequest { Target = Guid.NewGuid().ToString(), HighPerformance = prefs.HighPerformance, UnparkCores = prefs.UnparkCores, DisableCpuIdle = prefs.DisableCpuIdle, PowerControls = new List<string>(prefs.GamingPowerTweaks) };
                 TryTweak("power-session", 0, new JavaScriptSerializer().Serialize(request), report);
             }
             else if (prefs.HighPerformance)
@@ -87,6 +89,7 @@ namespace LawmurfTweaks
             var gameIds = new HashSet<int>(gamePids);
             if (prefs.PrioritiseGame) foreach (int pid in gameIds) { priorityAttempts.Add(pid); TryPriority(pid, (int)ProcessPriorityClass.AboveNormal, report); }
             if (prefs.PreventEfficiencyThrottling) foreach (int pid in gameIds) { qosAttempts.Add(pid); TryTweak("game-qos", pid, null, report); }
+            IncludeGamingPolicies(gameIds, prefs, report);
             if (prefs.PauseUpdates) TryTweak("service", 0, "wuauserv", report);
             foreach (string service in prefs.Services.Distinct(StringComparer.OrdinalIgnoreCase)) TryTweak("service", 0, service, report);
             IncludeBackgroundApps(prefs, gameIds, report, true);
@@ -97,6 +100,13 @@ namespace LawmurfTweaks
             if (prefs.DisableFilterShortcut) TryTweak("filter", 0, null, report);
             if (prefs.DisableToggleShortcut) TryTweak("toggle", 0, null, report);
             if (prefs.DisableMouseAcceleration) TryTweak("mouse-acceleration", 0, null, report);
+            foreach (string setting in prefs.WindowsSettings.Distinct(StringComparer.Ordinal))
+            {
+                var definition = WindowsSettingsCatalog.FindActive(setting);
+                if (definition == null) { report.Add("Unknown Windows preference skipped: " + setting); continue; }
+                var change = TryTweak(WindowsSettingsTweaks.Key, 0, setting, report);
+                if (change != null) report.Add(definition.Title + ": preference saved for this session. " + definition.Activation);
+            }
             report.Add("Boost session started. " + Journal.Processes.Count + " priority record(s), " + Journal.Tweaks.Count + " tweak record(s). Review the activity list for applied/skipped results.");
             foreach (string message in report) store.Log(message);
             return report;
@@ -111,8 +121,16 @@ namespace LawmurfTweaks
                 if (prioritise && priorityAttempts.Add(pid)) TryPriority(pid, (int)ProcessPriorityClass.AboveNormal, report);
                 if (Journal.Options != null && Journal.Options.PreventEfficiencyThrottling && qosAttempts.Add(pid)) TryTweak("game-qos", pid, null, report);
             }
+            if (Journal.Options != null) IncludeGamingPolicies(games, Journal.Options, report);
             if (Journal.Options != null && (Journal.Options.TrackBackgroundApps || Journal.Options.HasBackgroundResourceTweaks)) IncludeBackgroundApps(Journal.Options, games, report);
             foreach (var message in report) store.Log(message);
+        }
+        private void IncludeGamingPolicies(IEnumerable<int> pids, Preferences options, List<string> report)
+        {
+            foreach (int pid in pids)
+                foreach (string key in new[] { "game-memory", "game-timer" })
+                    if ((key == "game-memory" ? options.NormalGameMemoryPriority : options.HonorGameTimerResolution) && gamingPolicyAttempts.Add(key + ":" + pid))
+                        TryTweak(key, pid, null, report);
         }
         private void IncludeBackgroundApps(Preferences options, IEnumerable<int> games, List<string> report, bool initialPass = false)
         {
@@ -230,6 +248,7 @@ namespace LawmurfTweaks
                 if (expectedStartTicks != 0 && change.StartTicks != expectedStartTicks) { report.Add(key + ": process identity changed before applying; left unchanged."); return null; }
                 Journal.Tweaks.Add(change); store.Write("boost-journal.json", Journal);
                 platform.Apply(change); change.ApplyCompleted = true; store.Write("boost-journal.json", Journal);
+                if (change.Details != null) report.AddRange(change.Details);
                 if (change.NoChange) { Journal.Tweaks.Remove(change); store.Write("boost-journal.json", Journal); report.Add(key + ": no action was needed; no restore scheduled."); return null; }
                 bool focusControl = key == "sticky" || key == "filter" || key == "toggle" || key == "mouse-acceleration";
                 report.Add(key + (String.IsNullOrEmpty(argument) || key == "power-session" ? "" : " [" + argument + "]") + (focusControl ? ": session control ready; follows game focus." : ": applied."));

@@ -17,7 +17,7 @@ internal static class InstallerTests
     public static int Main()
     {
         fixtures = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fixtures", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)); Directory.CreateDirectory(fixtures);
-        try { PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); LegacyRecorderUpgradeChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures); return 0; }
+        try { PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); LegacyRecorderUpgradeChecks(); PreviousRecorderReceiptChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures); return 0; }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
     private static VerifiedPayload Payload(string content = "release")
@@ -36,7 +36,7 @@ internal static class InstallerTests
     }
     private static void PayloadChecks()
     {
-        var payload = Payload(); Check(payload.Files.Count == 6 && payload.Bytes > 0, "verified payload includes app, recorder and redistribution notices");
+        var payload = Payload(); Check(payload.Files.Count == 7 && payload.Files.ContainsKey("FEATURES-2.0.0.md") && payload.Bytes > 0, "verified payload includes app, feature inventory, recorder and redistribution notices");
         string target = Path.Combine(fixtures, "extracted"); payload.Extract(target);
         Check(Directory.GetFiles(target).Select(Path.GetFileName).OrderBy(n => n).SequenceEqual(InstallIdentity.PayloadNames.OrderBy(n => n)), "safe extraction writes only the allowlisted payload files");
         Throws<IOException>(() => payload.Extract(target), "extraction refuses a nonempty target");
@@ -81,7 +81,7 @@ internal static class InstallerTests
         Check(File.ReadAllText(Path.Combine(f.Root, "LawmurfTweaks.exe")).EndsWith(":update"), "an owned installation can be updated");
         Check(File.ReadAllText(Path.Combine(data, "boost-journal.json")) == "pending recovery" && File.ReadAllText(outsideData) == "prefs" && File.ReadAllText(Path.Combine(f.Root, "notes.txt")) == "personal note", "upgrade preserves recovery records and all unowned data");
         Check(!Directory.EnumerateDirectories(f.Parent, ".LawmurfTweaks-stage-*").Any(), "successful commit cleans only its staging files");
-        string receiptPath = Path.Combine(f.Root, InstallIdentity.ReceiptFile); var next = f.Engine.ReadReceipt(); next.Version = "2.0.0"; File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(next));
+        string receiptPath = Path.Combine(f.Root, InstallIdentity.ReceiptFile); var next = f.Engine.ReadReceipt(); next.Version = "99.0.0"; File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(next));
         Throws<IOException>(() => f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "setup refuses to downgrade a newer installed release");
         next.Directory = Path.Combine(f.Parent, "AnotherApp"); File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(next));
         Throws<InvalidDataException>(() => f.Engine.Uninstall(m => { }), "tampered receipt paths cannot authorize file removal");
@@ -106,6 +106,45 @@ internal static class InstallerTests
         File.WriteAllText(Path.Combine(fixture.Root, "PresentMon.exe"), "unowned recorder");
         fixture.Engine.Uninstall(m => { });
         Check(File.ReadAllText(Path.Combine(fixture.Root, "PresentMon.exe")) == "unowned recorder", "uninstalling a legacy receipt removes only the files that receipt owns");
+    }
+    private static void PreviousRecorderReceiptChecks()
+    {
+        var fixture = new Fixture("v2u"); fixture.Engine.Install(Payload("old-install"), new byte[] { 1 }, new InstallChoices(), m => { });
+        var receipt = fixture.Engine.ReadReceipt(); receipt.Version = "1.9.5";
+        receipt.Files = receipt.Files.Where(file => InstallIdentity.PreviousReceiptNames.Contains(file.Name, StringComparer.Ordinal)).ToList();
+        string inventory = Path.Combine(fixture.Root, "FEATURES-2.0.0.md"), receiptPath = Path.Combine(fixture.Root, InstallIdentity.ReceiptFile);
+        File.Delete(inventory); File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(receipt));
+        Check(fixture.Engine.ReadReceipt().Files.Count == 8 && fixture.Engine.ReadReceipt().Version == "1.9.5", "the exact previous recorder-inclusive receipt remains valid for a 2.0 upgrade");
+        string data = Path.Combine(fixture.Root, "Data"); Directory.CreateDirectory(data); File.WriteAllText(Path.Combine(data, "settings.json"), "old user settings");
+        File.WriteAllText(inventory, "personal inventory notes");
+        int captures = fixture.Platform.Captures;
+        Throws<IOException>(() => fixture.Engine.Install(Payload("new-install"), new byte[] { 2 }, new InstallChoices(), m => { }), "a previous-version upgrade cannot overwrite an unowned feature inventory");
+        Check(File.ReadAllText(inventory) == "personal inventory notes" && fixture.Platform.Captures == captures && fixture.Engine.ReadReceipt().Version == "1.9.5",
+            "inventory conflict preserves user bytes, prior receipt and integration before staging");
+        File.Delete(inventory);
+        fixture.Engine.Install(Payload("new-install"), new byte[] { 2 }, new InstallChoices(), m => { });
+        Check(fixture.Engine.ReadReceipt().Version == InstallIdentity.Version && fixture.Engine.ReadReceipt().Files.Any(file => file.Name == "FEATURES-2.0.0.md")
+            && File.ReadAllText(inventory).EndsWith(":new-install") && File.ReadAllText(Path.Combine(data, "settings.json")) == "old user settings",
+            "a 1.9.5 receipt upgrades to the complete 2.0 payload and preserves settings");
+
+        fixture = new Fixture("v2x"); fixture.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { });
+        receipt = fixture.Engine.ReadReceipt(); receipt.Version = "1.9.5";
+        receipt.Files = receipt.Files.Where(file => InstallIdentity.PreviousReceiptNames.Contains(file.Name, StringComparer.Ordinal)).ToList();
+        File.WriteAllText(Path.Combine(fixture.Root, InstallIdentity.ReceiptFile), new JavaScriptSerializer().Serialize(receipt));
+        inventory = Path.Combine(fixture.Root, "FEATURES-2.0.0.md"); File.WriteAllText(inventory, "unowned feature notes");
+        fixture.Engine.Uninstall(m => { });
+        Check(File.ReadAllText(inventory) == "unowned feature notes" && InstallIdentity.PreviousReceiptNames.All(name => !File.Exists(Path.Combine(fixture.Root, name))),
+            "uninstall accepts the previous exact receipt and preserves a feature inventory it never owned");
+
+        fixture = new Fixture("v2t"); fixture.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { });
+        receipt = fixture.Engine.ReadReceipt(); receipt.Version = "1.9.5";
+        receipt.Files = receipt.Files.Where(file => InstallIdentity.PreviousReceiptNames.Contains(file.Name, StringComparer.Ordinal)).ToList();
+        receipt.Files.Add(new PayloadFile { Name = "personal.txt", Length = 1, Sha256 = new string('0', 64) });
+        File.WriteAllText(Path.Combine(fixture.Root, InstallIdentity.ReceiptFile), new JavaScriptSerializer().Serialize(receipt));
+        Throws<InvalidDataException>(() => fixture.Engine.ReadReceipt(), "previous-version receipt support rejects arbitrary extra file ownership");
+        receipt.Files.RemoveAll(file => file.Name == "personal.txt"); receipt.Files.RemoveAt(0);
+        File.WriteAllText(Path.Combine(fixture.Root, InstallIdentity.ReceiptFile), new JavaScriptSerializer().Serialize(receipt));
+        Throws<InvalidDataException>(() => fixture.Engine.ReadReceipt(), "previous-version receipt support rejects incomplete file-name sets");
     }
     private static void JunctionChecks()
     {

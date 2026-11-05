@@ -86,7 +86,7 @@ namespace LawmurfTweaks
             }
 
             if (known != null && known.Tier == "competitive")
-                return Build("competitive", "Competitive", "Title preset: gaming power, shortcut guards, game CPU priority/unparking, HighQoS and search, diagnostic and offline-map pauses. Protected processes and unavailable services may be skipped.", true, true, true, "WSearch", "DiagTrack", "MapsBroker");
+                return Build("competitive", "Competitive", "Title preset: gaming power, shortcut guards, game CPU priority/unparking, HighQoS and active search-indexing and diagnostic collection pauses. Protected processes and unavailable services may be skipped.", true, true, true, "WSearch", "DiagTrack");
             if (known != null && known.Tier == "simulation")
                 return Build("simulation", "Simulation / strategy", "Title preset: gaming power, shortcut guards, game CPU priority/unparking, HighQoS and search/diagnostic pauses. Protected processes and unavailable services may be skipped.", true, true, true, "WSearch", "DiagTrack");
             if (known != null && known.Tier == "light")

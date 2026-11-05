@@ -91,7 +91,14 @@ namespace LawmurfTweaks
             uint[] original, applied; Snapshots(change, out original, out applied);
             var current = system.Read(change.Key, change.Pid, change.StartTicks); if (current == null) return false;
             var desired = BackgroundResourceRules.RestoreValues(change.Key, current, original, applied); if (desired == null) return false;
-            return system.CompareAndSet(change.Key, change.Pid, change.StartTicks, current, desired, false);
+            if (system.CompareAndSet(change.Key, change.Pid, change.StartTicks, current, desired, false)) return true;
+            // A concurrent unrelated flag edit must not abandon a setting that
+            // we still own. Keep its journal record so the next pass can merge.
+            var after = system.Read(change.Key, change.Pid, change.StartTicks);
+            if (after == null) return false;
+            var pending = BackgroundResourceRules.RestoreValues(change.Key, after, original, applied);
+            if (pending != null && !pending.SequenceEqual(after)) throw new IOException("Background resource restoration is pending.");
+            return false;
         }
         private static void Snapshots(TweakChange change, out uint[] original, out uint[] applied)
         {

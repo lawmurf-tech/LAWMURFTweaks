@@ -18,6 +18,17 @@ namespace LawmurfTweaks
             applied[2] &= ~1u;
             return applied;
         }
+        public static uint[] RestoreHighQosValues(uint[] current, uint[] original, uint[] applied)
+        {
+            Validate(current); Validate(original); Validate(applied);
+            var expected = HighQosValues(original);
+            if (expected == null || !expected.SequenceEqual(applied)) throw new InvalidDataException("Invalid game efficiency policy snapshots.");
+            if ((current[1] & 1u) != (applied[1] & 1u) || (current[2] & 1u) != (applied[2] & 1u)) return null;
+            var restored = (uint[])current.Clone();
+            restored[1] = (current[1] & ~1u) | (original[1] & 1u);
+            restored[2] = (current[2] & ~1u) | (original[2] & 1u);
+            return restored;
+        }
         internal static void Validate(uint[] state)
         {
             if (state == null) throw new ArgumentNullException("state");
@@ -82,13 +93,15 @@ namespace LawmurfTweaks
             // policy, restoration should not require write access to that process.
             IntPtr query = Open(change.Pid, QueryLimitedInformation, true);
             if (query == IntPtr.Zero) return;
-            try { if (StartTicks(query) != change.StartTicks || !Read(query).SequenceEqual(applied)) return; }
+            try { if (StartTicks(query) != change.StartTicks || GameProcessTweakRules.RestoreHighQosValues(Read(query), original, applied) == null) return; }
             finally { CloseHandle(query); }
             IntPtr handle = Open(change.Pid, QueryLimitedInformation | SetInformation, true);
             if (handle == IntPtr.Zero) return;
             try
             {
-                if (StartTicks(handle) == change.StartTicks && Read(handle).SequenceEqual(applied)) Write(handle, original);
+                if (StartTicks(handle) != change.StartTicks) return;
+                var desired = GameProcessTweakRules.RestoreHighQosValues(Read(handle), original, applied);
+                if (desired != null) Write(handle, desired);
             }
             finally { CloseHandle(handle); }
         }

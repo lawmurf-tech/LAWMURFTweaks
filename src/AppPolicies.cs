@@ -17,6 +17,8 @@ namespace LawmurfTweaks
                 int paused = applied.Where(t => t.Key == "suspend").Select(t => t.Pid + "@" + t.StartTicks).Distinct().Count();
                 int managed = applied.Where(t => BackgroundResourceTweaks.IsKey(t.Key)).Select(t => t.Pid + "@" + t.StartTicks).Distinct().Count();
                 string result = "Live session · " + paused + " process(es) paused · " + managed + " running process(es) under resource controls";
+                int windowsPreferences = applied.Count(t => t.Key == "windows-setting");
+                if (windowsPreferences > 0) result += " · " + windowsPreferences + " Windows preference(s)";
                 var ram = boost.LastRamOptimization;
                 if (ram != null && ram.MeasuredProcesses > 0) result += " · " + ram.ReductionMb.ToString("0.00") + " MB working-set reduction";
                 return result;
@@ -30,7 +32,15 @@ namespace LawmurfTweaks
                 var configured = data.Games.FirstOrDefault(g => !String.IsNullOrEmpty(g.Executable) && String.Equals(g.Executable, game.Executable, StringComparison.OrdinalIgnoreCase));
                 if (configured != null) game = configured;
             }
-            return AutomaticPolicy.Build(game, data.BoostMode, data.KeepApps);
+            return AutomaticPolicy.Build(game, data.BoostMode, data.KeepApps, data.ModeCustomizations);
+        }
+        private Preferences EditablePreferences()
+        {
+            if (!data.AutomaticGameProfiles) return data.Preferences;
+            if (boost.Active) return DisplayedPreferences();
+            // Preview the selected mode before a game starts without creating
+            // an automatic session or changing the idle decision.
+            return DecideAutomatic(activeGame ?? new Game { Name = "General game preview" }).Options;
         }
         private void ShowKeepApps() { CreateKeepAppsDialog().ShowDialog(); }
         private Window CreateKeepAppsDialog()

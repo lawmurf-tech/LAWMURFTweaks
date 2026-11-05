@@ -15,3 +15,5 @@ Data/
 *.p12
 *.key
 .env
+/prank-launcher/build/
+/prank-launcher/output/

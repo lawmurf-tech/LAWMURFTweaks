@@ -65,7 +65,8 @@ namespace LawmurfTweaks
             catch (Exception error) { store.Log("FPS history unavailable; original file preserved: " + error.Message); }
             if (!String.IsNullOrWhiteSpace(data.Performance.LastSummary)) performanceStatus = data.Performance.LastSummary.Split('\n').Skip(1).FirstOrDefault() ?? performanceStatus;
             data.BoostMode = BoostModes.Normalize(data.BoostMode);
-            data.Preferences.Normalize();
+            data.NormalizeModes();
+            data.Preferences = PerformanceScope.ForSession(data.Preferences);
             boost = new BoostService(store, new WindowsSystem(), new WindowsTweaks(() => GameDetector.IsGameForeground(gamePids)));
             var recovered = inspectionOnly ? new List<string>() : boost.Recover();
             sessions = new GameProfileSession(boost);
@@ -235,14 +236,24 @@ namespace LawmurfTweaks
             {
                 if (launch)
                 {
-                    try { GameLibrary.Launch(target); SetStatus("Launching " + target.Name + ". Its automatic profile will apply when gameplay is detected."); }
+                    try
+                    {
+                        var launchOptions = DecideAutomatic(target).Options;
+                        if (launchOptions.GameDesktop)
+                        {
+                            if (gamePids.Count > 0) { SetStatus("Close the running game before launching it on Game Desktop."); return; }
+                            StartDesktopHost(target);
+                        }
+                        else GameLibrary.Launch(target);
+                        SetStatus("Launching " + target.Name + (launchOptions.GameDesktop ? " on Game Desktop" : "") + ". Its customised automatic profile will apply when gameplay is detected.");
+                    }
                     catch (Exception error) { Error(error); }
                     return;
                 }
                 if (selection.Current == null) { SetStatus("Waiting for a recognised or tracked game."); return; }
                 selection.ResumeCurrent(); await ApplyAutomatic(selection.Current); return;
             }
-            var options = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Preferences>(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(data.Preferences));
+            var options = PerformanceScope.ForSession(data.Preferences);
             if (options.SuspendExplorer && (input == null || !input.RestoreShortcutAvailable)) { SetStatus("Explorer suspension needs the Ctrl+Alt+F12 restore shortcut."); return; }
             if (launch && options.GameDesktop && gamePids.Count > 0) { SetStatus("Close the running game before launching it on Game Desktop."); return; }
             busy = true; selection.Invalidate(); Navigate(page); SetStatus("Applying manual booster options…");
@@ -253,7 +264,7 @@ namespace LawmurfTweaks
                 var result = await Task.Run(() => sessions.StartManual(options, gamePids, StartWatchdog));
                 keyGuardRequested = result.Started;
                 if (result.Started) BoostStarted();
-                if (result.Started && options.ClearClipboard) { try { Clipboard.Clear(); store.Log("Clear clipboard: contents discarded."); } catch (Exception error) { store.Log("Clear clipboard skipped: " + error.Message); } }
+                if (result.Started) ClearClipboardIfRequested(options);
                 UpdateKeyGuard(); if (result.Started && launch && options.GameDesktop) StartDesktopHost(target);
                 SetStatus(String.Join(" ", result.Messages));
             }
@@ -264,6 +275,13 @@ namespace LawmurfTweaks
         {
             if (inspectionOnly || busy || closing || exiting || exitRequested || !data.SetupCompleted || !data.ModesConfigured || game == null) return;
             var decision = DecideAutomatic(game.Game);
+            if (decision.Options.SuspendExplorer && (input == null || !input.RestoreShortcutAvailable))
+            {
+                selection.SuppressCurrent();
+                if (boost.Active) await RestoreSession(false);
+                SetStatus("Automatic profile paused: Explorer suspension needs the Ctrl+Alt+F12 restore shortcut. Disable that control in Customise modes or make the shortcut available.");
+                store.Log("Automatic profile paused because the Explorer restoration shortcut is unavailable."); Navigate(page); return;
+            }
             bool cleanup = false;
             busy = true; selection.Invalidate(); keyGuardRequested = false; UpdateKeyGuard(); Navigate(page);
             if (boost.Active) MarkRecordingState(true);
@@ -273,7 +291,12 @@ namespace LawmurfTweaks
                 var result = await Task.Run(() => sessions.Apply(game.InstanceKey, decision, game.Pids, StartWatchdog));
                 profileDecision = result.RestorePending && sessions.AppliedProfile != null ? sessions.AppliedProfile : decision;
                 keyGuardRequested = !result.RestorePending && boost.Active;
-                if (result.Started) { BoostStarted(); store.Log("Automatic profile: " + game.Game.Name + " → " + decision.Name + ". " + decision.Reason); SetStatus(game.Game.Name + " · " + decision.Name + " profile selected. Applied/skipped results are in Activity."); }
+                if (result.Started)
+                {
+                    BoostStarted(); ClearClipboardIfRequested(decision.Options);
+                    if (decision.Options.GameDesktop) store.Log("Game Desktop is a launch preference. Use Games → Boost & launch selected to start on the separate desktop; an already running game stays on its current desktop.");
+                    store.Log("Automatic profile: " + game.Game.Name + " → " + decision.Name + ". " + decision.Reason); SetStatus(game.Game.Name + " · " + decision.Name + " profile selected. Applied/skipped results are in Activity.");
+                }
                 else if (result.RestorePending) { selection.SuppressCurrent(); SetStatus("Previous profile still has pending restoration. New profile was not applied; use Restore or Administrator."); Notify("Restoration pending", "The previous session needs restoration before the new profile can start. Details are in Activity."); }
                 UpdateKeyGuard();
             }
@@ -285,6 +308,12 @@ namespace LawmurfTweaks
             }
             finally { busy = false; RefreshInputFocus(); RefreshPower(); Navigate(page); if (exitRequested) ExitApplication(); else if (restoreQueued) { restoreQueued = false; RequestRestore(); } }
             if (cleanup && !busy) await RestoreSession(false);
+        }
+        private void ClearClipboardIfRequested(Preferences options)
+        {
+            if (options == null || !options.ClearClipboard) return;
+            try { Clipboard.Clear(); store.Log("Clear clipboard: contents discarded."); }
+            catch (Exception error) { store.Log("Clear clipboard skipped: " + error.Message); }
         }
         private async void RequestRestore()
         {
@@ -316,7 +345,8 @@ namespace LawmurfTweaks
         private async void SetAutomaticMode(bool enabled)
         {
             if (busy || closing) { Navigate(page); return; }
-            data.AutomaticGameProfiles = enabled; selection.ClearSuppression(); Save();
+            try { CommitAutomaticSelection(enabled); }
+            catch (Exception error) { Navigate(page); Error(error); return; }
             if (boost.Active) await RestoreSession();
             if (closing) return;
             profileDecision = DecideAutomatic(activeGame); Navigate(page);

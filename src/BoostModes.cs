@@ -55,6 +55,7 @@ namespace LawmurfTweaks
             decision.Options.BackgroundResourceApps = ResourceTargets(id).SelectMany(t => t.ProcessNames).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             decision.Options.TrimWorkingSets = id != Open;
             decision.Options.PressureAwareRamTrim = id != Open;
+            WindowsSettingsCatalog.ApplyDefaults(decision.Options, id);
             if (id != Open)
                 foreach (string control in new[] { "game-priority", "game-qos" })
                     TweakCatalog.Options.Single(t => t.Id == control).Write(decision.Options, true);

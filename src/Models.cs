@@ -23,6 +23,8 @@ namespace LawmurfTweaks
         public bool HighPerformance { get; set; }
         public bool PrioritiseGame { get; set; }
         public bool PreventEfficiencyThrottling { get; set; }
+        public bool NormalGameMemoryPriority { get; set; }
+        public bool HonorGameTimerResolution { get; set; }
         public List<string> BackgroundApps { get; set; }
         public List<string> BackgroundResourceApps { get; set; }
         public bool LowerBackgroundCpuPriority { get; set; }
@@ -46,9 +48,11 @@ namespace LawmurfTweaks
         public bool ClearClipboard { get; set; }
         public bool PauseUpdates { get; set; }
         public List<string> Services { get; set; }
-        public Preferences() { HighPerformance = true; BlockWindowsKey = true; PrioritiseGame = false; BackgroundApps = new List<string>(); BackgroundResourceApps = new List<string>(); Services = new List<string>(); }
-        public void Normalize() { if (BackgroundApps == null) BackgroundApps = new List<string>(); if (BackgroundResourceApps == null) BackgroundResourceApps = new List<string>(); if (Services == null) Services = new List<string>(); }
-        public bool HasPowerTweaks { get { return UnparkCores || DisableCpuIdle; } }
+        public List<string> WindowsSettings { get; set; }
+        public List<string> GamingPowerTweaks { get; set; }
+        public Preferences() { HighPerformance = true; BlockWindowsKey = true; PrioritiseGame = false; BackgroundApps = new List<string>(); BackgroundResourceApps = new List<string>(); Services = new List<string>(); WindowsSettings = new List<string>(); GamingPowerTweaks = new List<string>(); }
+        public void Normalize() { if (BackgroundApps == null) BackgroundApps = new List<string>(); if (BackgroundResourceApps == null) BackgroundResourceApps = new List<string>(); if (Services == null) Services = new List<string>(); if (WindowsSettings == null) WindowsSettings = new List<string>(); if (GamingPowerTweaks == null) GamingPowerTweaks = new List<string>(); }
+        public bool HasPowerTweaks { get { return UnparkCores || DisableCpuIdle || (GamingPowerTweaks != null && GamingPowerTweaks.Count > 0); } }
         public bool HasBackgroundResourceTweaks { get { return LowerBackgroundCpuPriority || LowerBackgroundMemoryPriority || BackgroundEcoQos; } }
     }
     public sealed class Game
@@ -73,6 +77,31 @@ namespace LawmurfTweaks
         public AppDesktopPreferences() { RunInBackground = true; ShowPopups = true; }
         public void Normalize() { if (!RunInBackground) StartMinimized = false; }
     }
+    public sealed class ModeCustomization
+    {
+        public List<string> EnabledIds { get; set; }
+        public List<string> DisabledIds { get; set; }
+        public List<string> BackgroundApps { get; set; }
+        public ModeCustomization() { EnabledIds = new List<string>(); DisabledIds = new List<string>(); BackgroundApps = new List<string>(); }
+        public void Normalize()
+        {
+            if (EnabledIds == null) EnabledIds = new List<string>();
+            if (DisabledIds == null) DisabledIds = new List<string>();
+            if (BackgroundApps == null) BackgroundApps = new List<string>();
+        }
+        public void Set(string id, bool enabled)
+        {
+            Normalize();
+            EnabledIds.RemoveAll(v => String.Equals(v, id, StringComparison.Ordinal));
+            DisabledIds.RemoveAll(v => String.Equals(v, id, StringComparison.Ordinal));
+            (enabled ? EnabledIds : DisabledIds).Add(id);
+        }
+        public ModeCustomization Clone()
+        {
+            Normalize();
+            return new ModeCustomization { EnabledIds = new List<string>(EnabledIds), DisabledIds = new List<string>(DisabledIds), BackgroundApps = new List<string>(BackgroundApps) };
+        }
+    }
     public sealed class AppData
     {
         public bool SetupCompleted { get; set; }
@@ -81,11 +110,24 @@ namespace LawmurfTweaks
         public AppDesktopPreferences Desktop { get; set; }
         public PerformancePreferences Performance { get; set; }
         public List<string> KeepApps { get; set; }
+        public Dictionary<string, ModeCustomization> ModeCustomizations { get; set; }
         public bool AutomaticGameProfiles { get; set; }
         public Preferences Preferences { get; set; }
         public List<Game> Games { get; set; }
         public List<Session> Sessions { get; set; }
-        public AppData() { BoostMode = BoostModes.Performance; Desktop = new AppDesktopPreferences(); Performance = new PerformancePreferences(); KeepApps = new List<string>(); AutomaticGameProfiles = true; Preferences = new Preferences(); Games = new List<Game>(); Sessions = new List<Session>(); }
+        public AppData() { BoostMode = BoostModes.Performance; Desktop = new AppDesktopPreferences(); Performance = new PerformancePreferences(); KeepApps = new List<string>(); ModeCustomizations = new Dictionary<string, ModeCustomization>(); AutomaticGameProfiles = true; Preferences = new Preferences(); Games = new List<Game>(); Sessions = new List<Session>(); }
+        public void NormalizeModes()
+        {
+            if (ModeCustomizations == null) ModeCustomizations = new Dictionary<string, ModeCustomization>();
+            foreach (string key in new List<string>(ModeCustomizations.Keys))
+                if (!BoostModes.All.Exists(mode => mode.Id == key)) ModeCustomizations.Remove(key);
+            foreach (var mode in BoostModes.All)
+            {
+                ModeCustomization customization;
+                if (!ModeCustomizations.TryGetValue(mode.Id, out customization) || customization == null) ModeCustomizations[mode.Id] = new ModeCustomization();
+                else customization.Normalize();
+            }
+        }
     }
     public sealed class Session
     {
@@ -128,6 +170,7 @@ namespace LawmurfTweaks
         public long WindowHandle { get; set; }
         public bool ApplyCompleted { get; set; }
         public bool NoChange { get; set; }
+        public List<string> Details { get; set; }
     }
     public sealed class PlanRequest
     {
@@ -135,6 +178,7 @@ namespace LawmurfTweaks
         public bool HighPerformance { get; set; }
         public bool UnparkCores { get; set; }
         public bool DisableCpuIdle { get; set; }
+        public List<string> PowerControls { get; set; }
     }
     public sealed class Sample
     {

@@ -1,3 +1,51 @@
+# Release checklist — 2.0.0 gaming performance revision
+
+Validation date: **2026-11-05**. Status: **unsigned candidate, verified locally**. The revised application suite passed **1,264 checks**, and installer staging passed **74 checks** (1,338 total). The earlier 133-control candidate has been replaced by the gaming-focused 81-control catalogue. Mutation tests use fakes or isolated staging: no host boost, host installation, UAC prompt, live game benchmark, signing or publication was performed. Older validation records below are historical.
+
+## Code review before source push
+
+- Fixed game-timer and background EcoQoS restoration races: an unrelated flag change between read and compare/write now retains the journal until the owned state is restored or ownership has actually changed.
+- Fixed automatic/manual and Manual recommended save failures so the in-memory monitoring policy and manual selections roll back with the failed settings write.
+- Added six regression checks for those cases; the full release pipeline passed 1,264 application and 74 staging checks. Actual native mutations remain fake-only.
+
+## Automated candidate checks
+
+- [x] Application and test compilation; complete suite **1,264 checks passed** for the current 81 controls and mode policies.
+- [x] Every active entry has a game-resource/input-continuity mechanism and source; unrelated desktop/privacy controls, clipboard clearing, Explorer suspension, Game Desktop and four service targets are absent from new requests.
+- [x] Retired/unknown saved preferences are filtered at BoostService.Start and application-load boundaries without mutating old recovery records. Legacy registry, shell and service journals still restore.
+- [x] All 81 controls participate in the common catalogue and all three automatic modes. Actual tab editing, per-mode save/reset/cancel, app exceptions, per-game overrides, idle preview, stale controls and save rollback covered.
+- [x] **Nine new AC power policies** use an injected copied-plan backend: original and copied DC values preserved; individual unsupported/no-op controls, read/write verification, post-write rollback, partial-copy recovery, intervening/later user plan choices and final copy cleanup covered.
+- [x] **Two new game-process policies** use fake native adapters: memory Normal (5) and timer-request flag ownership, same-process identity, apply races, no-ops, access failure, partial mutation, recovery/retry and cooperation with game QoS covered. No live process policy mutation occurs.
+- [x] Active gaming registry preferences retain exact type/absence/data snapshots, pre-mutation journaling, write verification, later-edit preservation, tamper rejection and recovery tests. Retired registry preferences can restore but cannot be newly applied.
+- [x] Production tab layouts rendered at minimum width; all active controls reachable in the main tabs and detailed mode editor. RAM popup renders retain prominent net MB reductions and normal/long-name layout checks. Hidden renders do not establish visible-window/keyboard/gameplay compatibility.
+- [x] **74 installer staging checks passed**, including previous 1.9.5/legacy receipts, ownership conflicts, rollback, uninstall and data preservation. Physical junction capability fixture **skipped: Access denied**; not counted as passed.
+- [x] Final versions/hashes, exact seven-file portable payload, pinned recorder bytes, source exclusions and embedded installer extraction verified. Inventory included in every package. Current results/hashes recorded in dist/release-manifest.json and dist/SHA256SUMS.txt.
+
+## Candidate integrity record
+
+| Component | Result |
+|---|---|
+| Application / installer | 1,264 / 74 checks passed; fake native mutations and staging fixtures. |
+| Catalogue | 81 controls; 65 earlier entries retired and 13 gaming controls added. |
+| Tabs | Game 5, CPU & Power 14, Memory 3, Input 5, Recording 3, Apps 49, Services 2, plus All/Selected. |
+| Version | 2.0.0.0 app and installer, matching VERSION. |
+| Power policies | AC writes to an owned copy; no writes to original/DC indexes. Explicit High performance selection can choose a base with a different battery policy. |
+| Junction fixture | Skipped after Access denied; independent check pending. |
+| Actual game/thermal effects | Not benchmarked. Mechanism documentation and test counts are not FPS evidence. |
+| Signing / publication | Unsigned; no GitHub publication or remote CI execution. |
+
+## Independent Windows and game checks
+
+- [ ] Compare each advanced power setting with defaults on supported Windows 10/11 hardware, including hybrid CPUs, thermal/power limits, battery transitions, Modern Standby, PCIe and wireless driver support.
+- [ ] Verify Game Mode/capture preference effects and restoration before/after component or game relaunch; automatic changes made after detection must not be assumed effective on that launch.
+- [ ] Exercise protected games, process restarts/PID reuse, unavailable APIs, later edits, forced exits and old-journal recovery on real systems.
+- [ ] Test visible tab navigation, keyboard/screen-reader access, high DPI, tray controls, UAC and non-activating RAM popups during actual gameplay.
+- [ ] Complete signed installer/update/uninstall/startup checks and repeated comparable game benchmarks before making performance claims.
+
+---
+
+## Historical 1.9.5 validation record
+
 # Release checklist — 1.9.5
 
 Validation date: **2026-11-05**. Status: **unsigned release candidate, verified locally**. The 1.9.5 release pipeline passed **999 application checks and 66 installer staging checks**. Native process-policy mutations use fakes; no host installation, UAC prompt, live game benchmark, publisher signing or GitHub publication was performed. Previous-version results remain historical records.
@@ -80,6 +128,12 @@ Validation date: **2026-11-04**. Status: **unsigned release candidate, verified 
 ## Historical 1.8 validation record
 
 Validation date: **2026-11-04**. Status: **unsigned release candidate, prepared locally for GitHub**. Automated mutation/installer tests use isolated fixtures and fake integration. They do not establish live Windows/game performance.
+
+## Code review before source push
+
+- Fixed game-timer and background EcoQoS restoration races: an unrelated flag change between read and compare/write now retains the journal until the owned state is restored or ownership has actually changed.
+- Fixed automatic/manual and Manual recommended save failures so the in-memory monitoring policy and manual selections roll back with the failed settings write.
+- Added six regression checks for those cases; the full release pipeline passed 1,264 application and 74 staging checks. Actual native mutations remain fake-only.
 
 ## Automated candidate checks
 

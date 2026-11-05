@@ -15,7 +15,7 @@ namespace LawmurfTweaks
     {
         private Window gamesDialog;
         private int gamesDialogPage;
-        private string tweakSearch = "", tweakCategory = "All";
+        private string tweakSearch = "", tweakCategory = "Game";
         private ComboBox ModePicker(string selected, bool enabled, Action<string> change)
         {
             var picker = new ComboBox { Width = 196, VerticalAlignment = VerticalAlignment.Center, IsEnabled = enabled, Tag = "boost-mode", ItemsSource = BoostModes.All, SelectedItem = BoostModes.Get(selected), ToolTip = BoostModes.Get(selected).Description };
@@ -44,26 +44,35 @@ namespace LawmurfTweaks
             var gameLabel = Label("currentGame", gameName, 17, null, true); gameLabel.TextWrapping = TextWrapping.NoWrap; gameLabel.TextTrimming = TextTrimming.CharacterEllipsis; gameLabel.ToolTip = gameName;
             host.Children.Add(Card(Stack(Columns(new[] { 1.5, 1.0 }, gameLabel, T(profileName, 12, Accent, true)), Gap(7), reasonText), 12)); host.Children.Add(Gap(8));
             host.Children.Add(Label("sessionImpact", SessionImpact(), 10, Muted)); host.Children.Add(Gap(7));
-            host.Children.Add(Columns(new[] { 1.0, 1.0 }, T(data.AutomaticGameProfiles ? "Chosen by the game profile" : "Choose your settings", 12, null, true), Label("selectedTweaks", SelectionSummary(), 10, Muted)));
+            var modeOptions = SmallButton("Customise modes", ShowModeCustomization); modeOptions.Tag = "customize-mode"; modeOptions.IsEnabled = !busy;
+            host.Children.Add(Columns(new[] { 1.0, 1.0 }, Row(T(data.AutomaticGameProfiles ? "Automatic mode tweaks" : "Choose your settings", 12, null, true), Inset(modeOptions, 12)), Label("selectedTweaks", SelectionSummary(), 10, Muted)));
             host.Children.Add(Gap(5));
-            var search = new TextBox { Text = tweakSearch, MaxLength = 100, Width = 260, Padding = new Thickness(8), Foreground = Text, Background = Brush("#111111"), BorderBrush = Brush("#555555"), Tag = "tweak-search", ToolTip = "Search tweak names, details or executable names" };
+            string editingMode = EffectiveModeId();
+            string editingNote = data.AutomaticGameProfiles
+                ? "Editing " + BoostModes.Get(editingMode).Name + (activeGame == null ? "" : " for " + activeGame.Name + (editingMode != data.BoostMode ? " (game override)" : "")) + ". These selections run automatically when a game is detected; edits apply to the next boost."
+                : "Manual selections apply when you boost. Each automatic mode keeps its own selections.";
+            host.Children.Add(T(editingNote, 10, Muted)); host.Children.Add(Gap(7));
+            var search = new TextBox { Text = tweakSearch, MaxLength = 100, Width = 260, Padding = new Thickness(8), Foreground = Text, Background = Brush("#111111"), BorderBrush = Brush("#555555"), Tag = "tweak-search", ToolTip = "Search this tab by tweak name, details or executable name; use All to search every tweak" };
             System.Windows.Automation.AutomationProperties.SetName(search, "Search tweaks");
             var searchHost = new Grid { Width = 260 }; searchHost.Children.Add(search);
             var hint = T("Search tweaks…", 11, Muted); hint.Margin = new Thickness(10, 0, 0, 0); hint.VerticalAlignment = VerticalAlignment.Center; hint.IsHitTestVisible = false; hint.Visibility = String.IsNullOrEmpty(tweakSearch) ? Visibility.Visible : Visibility.Collapsed; searchHost.Children.Add(hint);
-            var category = new ComboBox { ItemsSource = new[] { "All", "Game", "Apps", "Services", "Selected" }, SelectedItem = tweakCategory, Width = 140, Tag = "tweak-category" };
-            System.Windows.Automation.AutomationProperties.SetName(category, "Filter tweaks");
             var shown = T("", 10, Muted); shown.VerticalAlignment = VerticalAlignment.Center;
             var keep = SmallButton("Keep apps running", ShowKeepApps); keep.Tag = "keep-apps";
-            host.Children.Add(Row(searchHost, Inset(category, 10), Inset(shown, 12, 12), keep)); host.Children.Add(Gap(8));
+            host.Children.Add(Row(searchHost, Inset(shown, 12, 12), keep)); host.Children.Add(Gap(8));
             var allTweaks = new UniformGrid { Columns = 4, Tag = "all-tweaks" };
-            Action filter = () => {
-                var definitions = AutomaticPolicy.Filter(tweakSearch, tweakCategory, DisplayedPreferences()); allTweaks.Children.Clear();
+            Action filter = null;
+            var categoryTabs = CreateTweakTabs(tweakCategory, "tweak-tabs", category => { tweakCategory = category; filter(); });
+            host.Children.Add(categoryTabs);
+            filter = () => {
+                var preferences = EditablePreferences();
+                var definitions = AutomaticPolicy.Filter(tweakSearch, tweakCategory, preferences); allTweaks.Children.Clear();
                 allTweaks.Rows = Math.Max(1, (definitions.Count + 3) / 4); allTweaks.Height = allTweaks.Rows * 30;
-                foreach (var definition in definitions) allTweaks.Children.Add(TweakControl(definition));
+                foreach (var definition in definitions) allTweaks.Children.Add(TweakControl(definition, filter));
+                UpdateTweakTabCounts(categoryTabs, preferences);
                 shown.Text = definitions.Count + " shown";
+                Set("selectedTweaks", SelectionSummary());
             };
             search.TextChanged += (s, e) => { tweakSearch = search.Text; hint.Visibility = String.IsNullOrEmpty(tweakSearch) ? Visibility.Visible : Visibility.Collapsed; filter(); };
-            category.SelectionChanged += (s, e) => { tweakCategory = Convert.ToString(category.SelectedItem); filter(); };
             filter();
             host.Children.Add(allTweaks); host.Children.Add(Gap(8));
 
@@ -88,30 +97,49 @@ namespace LawmurfTweaks
 
         private string SelectionSummary()
         {
-            var preferences = DisplayedPreferences();
+            var preferences = EditablePreferences();
             int custom = preferences.SuspendApps ? preferences.BackgroundApps.Count(n => !TweakCatalog.IsKnownApp(n)) : 0;
             return TweakCatalog.Options.Count(o => o.Read(preferences)) + " selected" + (custom > 0 ? " + " + custom + " custom apps" : "") + " / " + TweakCatalog.Options.Count;
         }
-        private UIElement TweakControl(TweakDefinition definition)
+        private UIElement TweakControl(TweakDefinition definition, Action refresh)
         {
             var title = T(definition.Title, 11, Text, false); title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
-            bool editable = !data.AutomaticGameProfiles && !boost.Active && !busy;
+            bool automaticChoice = data.AutomaticGameProfiles;
+            string modeId = EffectiveModeId();
             string detail = definition.Title + "\n" + definition.Description;
+            if (definition.PerformanceReason != definition.Description) detail += "\nGame relevance: " + definition.PerformanceReason;
+            if (automaticChoice) detail += "\nRuns automatically with " + BoostModes.Get(modeId).Name + " when selected. Click to save this mode's choice.";
             bool available = true;
+            var windowsSetting = WindowsSettingsCatalog.Options.FirstOrDefault(setting => setting.Id == definition.Id);
+            if (windowsSetting != null) { string state = WindowsSettingsTweaks.GetAvailability(windowsSetting); detail += "\n" + state; }
+            if (!String.IsNullOrEmpty(definition.SourceUrl)) detail += "\nSource: " + definition.SourceUrl;
             if (!String.IsNullOrEmpty(definition.ServiceName)) { string state = WindowsTweaks.GetServiceAvailability(definition.ServiceName); available = state == "Available"; if (!available) detail = state + "\n" + detail; }
-            var check = new CheckBox { Content = title, IsChecked = definition.Read(DisplayedPreferences()), Tag = definition.Id, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
-                IsEnabled = !busy && (data.AutomaticGameProfiles || (!boost.Active && available)), IsHitTestVisible = editable && available, Focusable = editable && available, ToolTip = detail };
+            bool editable = CanEditMode && (automaticChoice || available);
+            var check = new CheckBox { Content = title, IsChecked = definition.Read(EditablePreferences()), Tag = definition.Id, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
+                IsEnabled = editable, IsHitTestVisible = editable, Focusable = editable, ToolTip = detail };
+            System.Windows.Automation.AutomationProperties.SetName(check, definition.Title + (automaticChoice ? " in " + BoostModes.Get(modeId).Name : " in manual settings"));
             check.Click += (s, e) => {
-                if (definition.Irreversible && check.IsChecked == true && !Confirm("Clearing the clipboard discards its current contents at each boost. Enable this option?", "Clear clipboard")) check.IsChecked = false;
-                definition.Write(data.Preferences, check.IsChecked == true); Save(); Set("selectedTweaks", SelectionSummary());
+                if (!CanEditMode || automaticChoice != data.AutomaticGameProfiles || (automaticChoice && modeId != EffectiveModeId()))
+                { check.IsChecked = definition.Read(EditablePreferences()); check.IsEnabled = CanEditMode; SetStatus("Restore the current boost before editing. Changes apply to the selected mode only."); return; }
+                bool enabled = check.IsChecked == true;
+                if (definition.Irreversible && enabled && !Confirm("Clearing the clipboard discards its current contents at each boost using these settings. Enable this option?", "Clear clipboard"))
+                { check.IsChecked = definition.Read(EditablePreferences()); return; }
+                try
+                {
+                    CommitTweakChoice(definition.Id, enabled);
+                    if (refresh != null) refresh();
+                    SetStatus(automaticChoice ? BoostModes.Get(modeId).Name + " choice saved. It runs automatically on the next game boost; Keep apps running exceptions take precedence." : "Manual tweak choice saved.");
+                }
+                catch (Exception error) { check.IsChecked = definition.Read(EditablePreferences()); Error(error); }
             };
-            // The outer tooltip remains accessible while automatic checkboxes are read-only.
             return new Border { Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 5, 3), Background = Brush("#111111"), BorderBrush = Brush("#333333"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(0), Child = check, ToolTip = detail };
         }
         private void Recommended()
         {
             if (busy || boost.Active) { SetStatus("Restore the current boost before changing manual settings."); return; }
-            data.AutomaticGameProfiles = false; data.Preferences = TweakCatalog.ApplyRecommended(data.Preferences); Save(); Navigate("Booster");
+            try { CommitRecommendedSelection(); }
+            catch (Exception error) { Navigate(page); Error(error); return; }
+            Navigate("Booster");
             SetStatus("Manual recommended settings selected. Enable automatic selection to let each game choose its profile.");
         }
 
@@ -212,16 +240,36 @@ namespace LawmurfTweaks
         }
         private void ShowOtherApps()
         {
-            var dialog = NewDialog("Other apps — manual selection", 730, 460); int pageNumber = 0; Action render = null;
+            data.NormalizeModes();
+            string modeId = EffectiveModeId(); bool automatic = data.AutomaticGameProfiles;
+            var dialog = NewDialog("Other apps — " + (automatic ? BoostModes.Get(modeId).Name : "manual selection"), 730, 460); int pageNumber = 0; Action render = null;
             render = () => {
                 var apps = WindowsSystem.GetApps().Where(a => !TweakCatalog.IsKnownApp(a.Name)).ToList(); int pages = Math.Max(1, (apps.Count + 6) / 7); pageNumber = Math.Max(0, Math.Min(pageNumber, pages - 1));
-                var panel = Stack(T("Other open apps", 19, null, true), Gap(7), T(data.AutomaticGameProfiles ? "Automatic modes manage known optional apps. Use Keep apps running for exceptions, or switch to manual mode to pause additional apps." : "Selected apps pause during boosts and resume on restore. Leave chat, music and downloads running if you use them.", 11, Muted), Gap(13));
+                var panel = Stack(T("Other open apps", 19, null, true), Gap(7), T(automatic ? "Additional apps selected here join " + BoostModes.Get(modeId).Name + " only. Keep apps running and foreground protection take precedence. Open also preserves visible app windows. Restore before editing." : "Selected apps pause during boosts and resume on restore. Leave chat, music and downloads running if you use them.", 11, Muted), Gap(13));
                 if (apps.Count == 0) panel.Children.Add(T("No additional eligible apps are accessible in this session.", 12, Muted));
                 foreach (var app in apps.Skip(pageNumber * 7).Take(7))
                 {
                     string name = app.Name;
-                    var check = new CheckBox { Content = name + "  ·  " + app.MemoryMb.ToString("0") + " MB", IsChecked = !data.AutomaticGameProfiles && data.Preferences.SuspendApps && data.Preferences.BackgroundApps.Contains(name, StringComparer.OrdinalIgnoreCase), IsEnabled = !data.AutomaticGameProfiles && !busy && !boost.Active, Margin = new Thickness(0, 8, 0, 8) };
-                    check.Click += (s, e) => { data.Preferences.BackgroundApps.RemoveAll(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase)); if (check.IsChecked == true) { data.Preferences.BackgroundApps.Add(name); data.Preferences.SuspendApps = true; } Save(); Set("selectedTweaks", SelectionSummary()); }; panel.Children.Add(check);
+                    var check = new CheckBox { Content = name + "  ·  " + app.MemoryMb.ToString("0") + " MB", IsChecked = automatic ? data.ModeCustomizations[modeId].BackgroundApps.Contains(name, StringComparer.OrdinalIgnoreCase) : data.Preferences.SuspendApps && data.Preferences.BackgroundApps.Contains(name, StringComparer.OrdinalIgnoreCase), IsEnabled = CanEditMode, Margin = new Thickness(0, 8, 0, 8) };
+                    check.Click += (s, e) => {
+                        if (!CanEditMode) { render(); return; }
+                        if (automatic)
+                        {
+                            var previousCustomization = data.ModeCustomizations[modeId]; var updated = previousCustomization.Clone();
+                            updated.BackgroundApps.RemoveAll(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                            if (check.IsChecked == true) updated.BackgroundApps.Add(name);
+                            try { data.ModeCustomizations[modeId] = updated; Save(); }
+                            catch (Exception error) { data.ModeCustomizations[modeId] = previousCustomization; Error(error); render(); return; }
+                            profileDecision = DecideAutomatic(activeGame);
+                        }
+                        else
+                        {
+                            data.Preferences.BackgroundApps.RemoveAll(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                            if (check.IsChecked == true) { data.Preferences.BackgroundApps.Add(name); data.Preferences.SuspendApps = true; }
+                            Save();
+                        }
+                        Set("selectedTweaks", SelectionSummary());
+                    }; panel.Children.Add(check);
                 }
                 var previous = SmallButton("← Previous", () => { pageNumber--; render(); }); previous.IsEnabled = pageNumber > 0;
                 var next = SmallButton("Next →", () => { pageNumber++; render(); }); next.IsEnabled = pageNumber + 1 < pages;

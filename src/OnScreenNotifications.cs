@@ -20,10 +20,24 @@ namespace LawmurfTweaks
 
         public OnScreenNotifications() { expiry.Tick += (s, e) => Close(); }
         public static Window Create(string title, string detail)
+        { return CreateContent(title, detail, null, null); }
+        public static Window CreateRam(BoostRamNotification notice)
+        {
+            if (notice == null) throw new ArgumentNullException("notice");
+            return CreateContent(notice.Title, notice.Detail, notice.Metric, notice.MetricCaption);
+        }
+        private static Window CreateContent(string title, string detail, string metric, string metricCaption)
         {
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = "LAWMURF TWEAKS", Foreground = Brushes.Gray, FontSize = 10, Margin = new Thickness(0, 0, 0, 8) });
             text.Children.Add(new TextBlock { Text = title, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 17, TextWrapping = TextWrapping.Wrap });
+            if (!String.IsNullOrWhiteSpace(metric))
+            {
+                var result = new StackPanel();
+                result.Children.Add(new TextBlock { Text = metric, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 32, TextWrapping = TextWrapping.Wrap, Tag = "ram-popup-metric" });
+                result.Children.Add(new TextBlock { Text = metricCaption, Foreground = Brushes.White, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Tag = "ram-popup-caption" });
+                text.Children.Add(new Border { Child = result, BorderBrush = new SolidColorBrush(Color.FromRgb(70, 70, 70)), BorderThickness = new Thickness(0, 1, 0, 1), Margin = new Thickness(0, 14, 0, 7), Padding = new Thickness(0, 12, 0, 12) });
+            }
             text.Children.Add(new TextBlock { Text = detail, Foreground = new SolidColorBrush(Color.FromRgb(190, 190, 190)), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
             return new Window { Width = 420, SizeToContent = SizeToContent.Height, MaxHeight = 560, WindowStyle = WindowStyle.None,
                 ResizeMode = ResizeMode.NoResize, ShowActivated = false, ShowInTaskbar = false, Topmost = true,
@@ -31,11 +45,15 @@ namespace LawmurfTweaks
                 Content = new Border { Padding = new Thickness(20), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = text } };
         }
         public void Show(string title, string detail, bool summary = false)
+        { ShowWindow(Create(title, detail), summary ? 20 : 6); }
+        public void ShowRam(BoostRamNotification notice)
+        { ShowWindow(CreateRam(notice), 10); }
+        private void ShowWindow(Window window, int durationSeconds)
         {
             Close();
             var foreground = GetForegroundWindow();
             var screen = System.Windows.Forms.Screen.FromHandle(foreground).WorkingArea;
-            popup = Create(title, detail);
+            popup = window;
             popup.SourceInitialized += (s, e) => {
                 var handle = new WindowInteropHelper(popup).Handle;
                 SetWindowLong(handle, -20, GetWindowLong(handle, -20) | 0x08000000 | 0x00000080); // NOACTIVATE | TOOLWINDOW
@@ -48,7 +66,7 @@ namespace LawmurfTweaks
             };
             popup.MouseLeftButtonUp += (s, e) => Close();
             popup.Show();
-            expiry.Interval = TimeSpan.FromSeconds(summary ? 20 : 6); expiry.Start();
+            expiry.Interval = TimeSpan.FromSeconds(durationSeconds); expiry.Start();
         }
         public void Close() { expiry.Stop(); if (popup != null) { var previous = popup; popup = null; previous.Close(); } }
         public void Dispose() { Close(); }

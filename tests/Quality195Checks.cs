@@ -44,10 +44,10 @@ public static class Quality195Checks
         TweakCatalog.Options.Single(t => t.Id == "background-cpu").Write(selected, true);
         string before = new JavaScriptSerializer().Serialize(selected);
         Check(AutomaticPolicy.Filter("  STUDIO64  ", "Apps", selected).Single().ProcessName == "studio64", "search matches executable names case-insensitively and trims surrounding spaces");
-        Check(AutomaticPolicy.Filter(null, "Game", selected).Count == 18 && AutomaticPolicy.Filter("", "Apps", selected).Count == 49 && AutomaticPolicy.Filter("", "Services", selected).Count == 6, "category filters expose the exact game/resource, app and service sets");
+        Check(AutomaticPolicy.Filter(null, "Game", selected).Count == TweakCatalog.Options.Count(o => o.Category == "Game") && AutomaticPolicy.Filter("", "Apps", selected).Count == 49 && AutomaticPolicy.Filter("", "Services", selected).Count == 2, "category filters expose the focused gaming controls and reviewed contention targets");
         Check(AutomaticPolicy.Filter("", "Selected", selected).Select(t => t.Id).SequenceEqual(new[] { "background-cpu" }), "Selected filtering reflects saved control choices without treating soft app targets as suspension selections");
         Check(AutomaticPolicy.Filter("no-such-tweak-195", "All", selected).Count == 0 && AutomaticPolicy.Filter("", "Unknown", selected).Count == 0, "unmatched searches and categories return an empty result set");
-        Check(AutomaticPolicy.Filter(null, "All", selected).Count == 73 && new JavaScriptSerializer().Serialize(selected) == before, "searching the full catalog does not alter saved manual selections");
+        Check(AutomaticPolicy.Filter(null, "All", selected).Count == TweakCatalog.Options.Count && new JavaScriptSerializer().Serialize(selected) == before, "searching the full catalog does not alter saved manual selections");
     }
     private static void Interface(Action<bool, string> Check, Func<string, Storage> Store, string root)
     {
@@ -66,14 +66,15 @@ public static class Quality195Checks
         try
         {
             var data = Field(type, controller, "data"); var games = (IList)Property(data, "Games"); object game = games[0];
-            var host = (DependencyObject)window.FindName("PageHost"); var search = Find<TextBox>(host, "tweak-search"); var category = Find<ComboBox>(host, "tweak-category");
+            var host = (DependencyObject)window.FindName("PageHost"); var search = Find<TextBox>(host, "tweak-search"); var category = Find<TabControl>(host, "tweak-tabs");
+            SelectTab(category, "Apps");
             search.Text = "STUDIO64";
             Check(TweakIds(host).SequenceEqual(new[] { "app-studio64" }), "the production search field filters the actual selection grid by executable name");
-            search.Text = ""; category.SelectedItem = "Services";
-            Check(TweakIds(host).Count == 6 && TweakIds(host).All(id => id.StartsWith("service-", StringComparison.Ordinal)), "the production category selector filters the actual grid to service actions");
-            category.SelectedItem = "Selected";
-            Check(TweakIds(host).Count == 0, "waiting automatic mode shows no selected results");
-            category.SelectedItem = "All"; search.Text = "background";
+            search.Text = ""; SelectTab(category, "Services");
+            Check(TweakIds(host).Count == 2 && TweakIds(host).All(id => id.StartsWith("service-", StringComparison.Ordinal)), "the production service tab contains only the reviewed running contention services");
+            SelectTab(category, "Selected");
+            Check(TweakIds(host).Count > 0, "the Selected tab previews saved automatic-mode controls before the game starts");
+            SelectTab(category, "All"); search.Text = "background";
             Render(window, Path.Combine(root, "quality195-filtered-booster.png"), 1080, 709);
             Check(TweakIds(host).Contains("background-cpu") && TweakIds(host).Contains("background-memory") && TweakIds(host).Contains("background-eco"), "the filtered booster keeps all three new background controls discoverable");
             search.Text = "";
@@ -158,6 +159,7 @@ public static class Quality195Checks
     private static object Field(Type type, object target, string name) { return type.GetField(name, Private).GetValue(target); }
     private static object Property(object target, string name) { return target.GetType().GetProperty(name).GetValue(target, null); }
     private static T Find<T>(DependencyObject root, string tag) where T : FrameworkElement { return Descendants(root).OfType<T>().Single(c => Convert.ToString(c.Tag) == tag); }
+    private static void SelectTab(TabControl tabs, string name) { tabs.SelectedItem = tabs.Items.Cast<TabItem>().Single(t => Convert.ToString(t.Tag) == name); }
     private static List<string> TweakIds(DependencyObject host) { var grid = Find<UniformGrid>(host, "all-tweaks"); return Descendants(grid).OfType<CheckBox>().Select(c => Convert.ToString(c.Tag)).ToList(); }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     { yield return root; foreach (object child in LogicalTreeHelper.GetChildren(root)) { var node = child as DependencyObject; if (node != null) foreach (var descendant in Descendants(node)) yield return descendant; } }

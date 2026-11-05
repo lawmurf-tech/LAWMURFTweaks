@@ -25,6 +25,9 @@ namespace LawmurfTweaks
     public sealed class WindowsTweaks : ITweakPlatform, IGameInputTweaks
     {
         private readonly Func<bool> foregroundGame;
+        private readonly WindowsSettingsTweaks windowsSettings = new WindowsSettingsTweaks();
+        private readonly GamingPowerTweaks gamingPower = new GamingPowerTweaks();
+        private readonly GamingProcessPolicies gamePolicies = new GamingProcessPolicies();
         public WindowsTweaks(Func<bool> foregroundGame = null) { this.foregroundGame = foregroundGame; }
         public static readonly Dictionary<string, string> AllowedServices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "WSearch", "Windows Search indexing" }, { "PcaSvc", "Program Compatibility Assistant" }, { "DiagTrack", "Connected User Experiences" },
@@ -74,10 +77,12 @@ namespace LawmurfTweaks
         { get { using (var id = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); } }
         public TweakChange Prepare(string key, int pid, string argument)
         {
+            if (WindowsSettingsTweaks.IsKey(key)) return windowsSettings.Prepare(key, pid, argument);
+            if (GamingProcessPolicies.IsKey(key)) return gamePolicies.Prepare(key, pid, argument);
+            if (key == "power-session") return gamingPower.Prepare(key, pid, argument);
             if (!new[] { "power-session", "sticky", "filter", "toggle", "mouse-acceleration", "game-qos", "service", "explorer", "suspend", "trim" }.Contains(key)) throw new InvalidOperationException("Unknown booster tweak.");
             if (key == "game-qos") return GameProcessTweaks.Prepare(pid);
             var c = new TweakChange { Key = key, Pid = pid, Argument = argument };
-            if (key == "power-session") { c.Original = new WindowsSystem().GetPowerScheme(); c.Applied = argument; return c; }
             if (IsAccessibilityTweak(key))
             {
                 uint[] state = ReadAccessibility(key), applied = InputTweakRules.AccessibilityShortcutValues(state);
@@ -131,8 +136,10 @@ namespace LawmurfTweaks
         }
         public void Apply(TweakChange c)
         {
+            if (WindowsSettingsTweaks.IsKey(c.Key)) { windowsSettings.Apply(c); return; }
+            if (GamingProcessPolicies.IsKey(c.Key)) { gamePolicies.Apply(c); return; }
+            if (c.Key == "power-session") { gamingPower.Apply(c); return; }
             if (c.Key == "game-qos") { GameProcessTweaks.Apply(c); return; }
-            if (c.Key == "power-session") { CreateSessionPlan(c); return; }
             if (IsAccessibilityTweak(c.Key) || c.Key == "mouse-acceleration") { SetFocus(c, foregroundGame == null || foregroundGame()); return; }
             if (c.Key == "service")
             {
@@ -180,15 +187,11 @@ namespace LawmurfTweaks
         }
         public void Restore(TweakChange c)
         {
+            if (WindowsSettingsTweaks.IsKey(c.Key)) { windowsSettings.Restore(c); return; }
+            if (GamingProcessPolicies.IsKey(c.Key)) { gamePolicies.Restore(c); return; }
+            if (c.Key == "power-session") { gamingPower.Restore(c); return; }
             if (c.NoChange) return;
             if (c.Key == "game-qos") { GameProcessTweaks.Restore(c); return; }
-            if (c.Key == "power-session")
-            {
-                var request = Deserialize<PlanRequest>(c.Applied); Guid target = Guid.Parse(request.Target);
-                if (String.Equals(target.ToString(), c.Original, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Invalid session plan journal.");
-                var system = new WindowsSystem(); if (String.Equals(system.GetPowerScheme(), target.ToString(), StringComparison.OrdinalIgnoreCase)) system.SetPowerScheme(c.Original);
-                if (PlanExists(target)) Check(PowerDeleteScheme(IntPtr.Zero, ref target)); return;
-            }
             if (IsAccessibilityTweak(c.Key) || c.Key == "mouse-acceleration") { SetFocus(c, false); return; }
             if (c.Key == "service")
             {
@@ -347,28 +350,6 @@ namespace LawmurfTweaks
         private static void ValidateMouseState(int[] state)
         { if (state == null || state.Length != 3) throw new InvalidDataException("Invalid mouse state."); }
         public static bool PlanExists(Guid expected)
-        {
-            for (uint i = 0; i < 1000; i++)
-            {
-                uint size = 16; var bytes = new byte[16]; uint result = PowerEnumerate(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 16, i, bytes, ref size);
-                if (result == 259) return false; Check(result); if (new Guid(bytes) == expected) return true;
-            } throw new InvalidOperationException("Power scheme enumeration limit exceeded.");
-        }
-        private static void CreateSessionPlan(TweakChange c)
-        {
-            var request = Deserialize<PlanRequest>(c.Applied); Guid target = Guid.Parse(request.Target), source = Guid.Parse(c.Original);
-            if (request.HighPerformance && PlanExists(Guid.Parse(WindowsSystem.PerformanceScheme))) source = Guid.Parse(WindowsSystem.PerformanceScheme);
-            if (target == source || PlanExists(target)) throw new InvalidOperationException("The session plan ID already exists.");
-            IntPtr destination = Marshal.AllocHGlobal(16), initial = destination; Marshal.StructureToPtr(target, destination, false);
-            try { Check(PowerDuplicateScheme(IntPtr.Zero, ref source, ref destination)); }
-            finally { Marshal.FreeHGlobal(initial); }
-            byte[] name = Encoding.Unicode.GetBytes("LAWMURF boost session\0"); Check(PowerWriteFriendlyName(IntPtr.Zero, ref target, IntPtr.Zero, IntPtr.Zero, name, (uint)name.Length));
-            Guid cpu = new Guid("54533251-82be-4824-96c1-47b60b740d00");
-            if (request.UnparkCores) WritePower(target, cpu, "0cc5b647-c1df-4637-891a-dec35c318583", 100);
-            if (request.DisableCpuIdle) WritePower(target, cpu, "5d76a2ca-e8c0-402f-a133-2158492d58ad", 1);
-            new WindowsSystem().SetPowerScheme(target.ToString());
-        }
-        private static void WritePower(Guid scheme, Guid group, string settingString, uint value)
-        { Guid setting = new Guid(settingString); Check(PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, value)); }
+        { return NativeGamingPowerPlatform.PlanExists(expected); }
     }
 }
