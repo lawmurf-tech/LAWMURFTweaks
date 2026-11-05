@@ -16,7 +16,7 @@ namespace LawmurfTweaks
         private static AppDesktopPreferences CopyDesktop(AppDesktopPreferences value)
         {
             value = value ?? new AppDesktopPreferences();
-            return new AppDesktopPreferences { RunInBackground = value.RunInBackground, StartWithWindows = value.StartWithWindows, StartMinimized = value.StartMinimized };
+            return new AppDesktopPreferences { RunInBackground = value.RunInBackground, StartWithWindows = value.StartWithWindows, StartMinimized = value.StartMinimized, ShowPopups = value.ShowPopups };
         }
         private void CommitExperience(AppDesktopPreferences desktop, bool? automatic)
         {
@@ -166,6 +166,7 @@ namespace LawmurfTweaks
                     body.Children.Add(PreferenceLine("Keep running when I close the window", "Game detection stays active in the tray. Exit app restores changes and quits.", desktop.RunInBackground, v => { desktop.RunInBackground = v; desktop.Normalize(); render(); }, "desktop-background"));
                     body.Children.Add(PreferenceLine("Start when I sign in", "Launch with your Windows account. This stays off until you choose it.", desktop.StartWithWindows, v => desktop.StartWithWindows = v, "desktop-startup"));
                     body.Children.Add(PreferenceLine("Start hidden in the tray", "Reopen from the tray icon, Start menu or app shortcut.", desktop.StartMinimized, v => desktop.StartMinimized = v, "desktop-minimized", desktop.RunInBackground));
+                    body.Children.Add(PreferenceLine("Show on-screen boost popups", "Activation, RAM results and game summaries. Popups dismiss automatically and keep game focus.", desktop.ShowPopups, v => desktop.ShowPopups = v, "desktop-popups"));
                     body.Children.Add(Card(T("Close window = keep boosting in the tray when background mode is on. Exit app = restore and quit.", 11, Muted), 13));
                 }
                 else

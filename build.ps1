@@ -7,6 +7,7 @@ if (-not (Test-Path -LiteralPath $compiler)) { throw 'The Windows .NET Framework
 $output = Join-Path $projectRoot 'dist'
 & (Join-Path $projectRoot 'assets\build-icon.ps1')
 New-Item -ItemType Directory -Force -Path $output | Out-Null
+& (Join-Path $projectRoot 'prepare-dependencies.ps1')
 Copy-Item -LiteralPath (Join-Path $projectRoot 'app.config') -Destination (Join-Path $output 'LawmurfTweaks.exe.config') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $output 'README.md') -Force
 $references = @('System.dll','System.Core.dll','System.Web.Extensions.dll','System.Xaml.dll','System.Management.dll','System.ServiceProcess.dll','System.Windows.Forms.dll','System.Drawing.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll')
@@ -20,7 +21,7 @@ if ($Test) {
     $testOutput = Join-Path $projectRoot 'tests\LawmurfTweaks.Tests.exe'
     $testArguments = @('/nologo','/optimize+','/target:exe','/platform:x64',('/out:' + $testOutput))
     foreach ($reference in $references) { $testArguments += '/reference:' + (Join-Path $framework $reference) }
-    $core = @('Models.cs','Storage.cs','SystemServices.cs','BoostService.cs','WindowsTweaks.cs','InputTweakRules.cs','GameProcessTweaks.cs','BackgroundProcesses.cs','BoostModes.cs','GameLibrary.cs','TweakCatalog.cs','WindowsKeyFilter.cs','GameProfiles.cs','GameDetector.cs','GameProfileSession.cs') | ForEach-Object { Join-Path $projectRoot ('src\' + $_) }
+    $core = @('Models.cs','Storage.cs','SystemServices.cs','BoostService.cs','WindowsTweaks.cs','InputTweakRules.cs','GameProcessTweaks.cs','BackgroundProcesses.cs','BackgroundResourceTweaks.cs','BoostModes.cs','AutomaticPolicy.cs','GameLibrary.cs','TweakCatalog.cs','WindowsKeyFilter.cs','GameProfiles.cs','GameDetector.cs','GameProfileSession.cs','RamOptimization.cs','PerformanceSessions.cs','PresentMonCapture.cs','ResourceRecording.cs','BundledRecorder.cs','ElevatedFrameRecorder.cs','AppRuntime.cs') | ForEach-Object { Join-Path $projectRoot ('src\' + $_) }
     $testSources = @(Get-ChildItem -LiteralPath (Join-Path $projectRoot 'tests') -Filter '*.cs' | ForEach-Object { $_.FullName })
     & $compiler @testArguments @core @testSources
     if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }

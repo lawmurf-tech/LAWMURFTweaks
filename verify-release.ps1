@@ -3,6 +3,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $projectRoot = $PSScriptRoot
 $dist = Join-Path $projectRoot 'dist'
 $version = (Get-Content -LiteralPath (Join-Path $projectRoot 'VERSION') -Raw).Trim()
+if ((Get-FileHash -LiteralPath (Join-Path $dist 'PresentMon.exe') -Algorithm SHA256).Hash -ne 'B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF') { throw 'Bundled recorder does not match the official pinned release.' }
 $manifest = Get-Content -LiteralPath (Join-Path $dist 'release-manifest.json') -Raw | ConvertFrom-Json
 if ($manifest.Version -ne $version) { throw 'Release manifest version does not match VERSION.' }
 foreach ($item in $manifest.Artifacts) {
@@ -13,8 +14,8 @@ foreach ($item in $manifest.Artifacts) {
 }
 $portable = [IO.Compression.ZipFile]::OpenRead((Join-Path $dist ('LawmurfTweaks-v' + $version + '-booster-win-x64.zip')))
 try {
-    $names = @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md')
-    if ($portable.Entries.Count -ne 3) { throw 'Portable ZIP must contain exactly three files.' }
+    $names = @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md','PresentMon.exe','PresentMon-LICENSE.txt','THIRD-PARTY-NOTICES.txt')
+    if ($portable.Entries.Count -ne $names.Count) { throw 'Portable ZIP must contain exactly the application and included recording dependencies.' }
     foreach ($entry in $portable.Entries) {
         if ($names -notcontains $entry.FullName) { throw 'Unexpected portable ZIP entry.' }
         $stream = $entry.Open(); $sha = [Security.Cryptography.SHA256]::Create()
@@ -25,7 +26,7 @@ try {
 $source = [IO.Compression.ZipFile]::OpenRead((Join-Path $dist ('LawmurfTweaks-v' + $version + '-github-source.zip')))
 try {
     $entryNames = @($source.Entries | ForEach-Object { $_.FullName })
-    foreach ($required in @('VERSION','src/BoostModes.cs','src/BackgroundProcesses.cs','tests/ModeChecks.cs','.github/workflows/windows-ci.yml','.github/workflows/draft-release.yml','PUBLISHING.md')) {
+    foreach ($required in @('VERSION','prepare-dependencies.ps1','THIRD-PARTY-NOTICES.txt','src/BoostModes.cs','src/BackgroundProcesses.cs','src/BackgroundResourceTweaks.cs','src/AutomaticPolicy.cs','src/AppPolicies.cs','src/RamOptimization.cs','src/PerformanceSessions.cs','src/PresentMonCapture.cs','src/ResourceRecording.cs','src/BundledRecorder.cs','src/ElevatedFrameRecorder.cs','src/AppPerformance.cs','src/OnScreenNotifications.cs','tests/ModeChecks.cs','tests/BackgroundResourceChecks.cs','tests/Quality195Checks.cs','tests/Recording195Checks.cs','tests/RamChecks.cs','tests/RecordingChecks.cs','tests/PerformanceChecks.cs','tests/PerformanceUiChecks.cs','.github/workflows/windows-ci.yml','.github/workflows/draft-release.yml','PUBLISHING.md')) {
         if ($entryNames -notcontains $required) { throw ('Source archive is missing ' + $required) }
     }
     foreach ($name in $entryNames) {
@@ -40,7 +41,7 @@ Copy-Item -LiteralPath (Join-Path $dist ('LawmurfTweaks-Setup-' + $version + '.e
 $extracted = Join-Path $probe 'payload'
 $process = Start-Process -FilePath $setup -ArgumentList ('--extract-payload "' + $extracted + '"') -WindowStyle Hidden -Wait -PassThru
 if ($process.ExitCode -ne 0) { throw 'Standalone installer payload verification failed.' }
-foreach ($name in @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md')) {
+foreach ($name in @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md','PresentMon.exe','PresentMon-LICENSE.txt','THIRD-PARTY-NOTICES.txt')) {
     if ((Get-FileHash -LiteralPath (Join-Path $dist $name) -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $extracted $name) -Algorithm SHA256).Hash) { throw ('Installer payload differs from the tested build: ' + $name) }
 }
 Write-Output 'Verified final hashes, versions, portable ZIP, private-data exclusions and standalone installer payload. No host installation changes performed.'

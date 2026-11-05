@@ -1,7 +1,13 @@
 # Contributing
 
-Build on Windows 10/11 x64 with .NET Framework 4.8 using `./build.ps1 -Test` in PowerShell. Run `./release.ps1` for app checks, installer staging checks, payload verification and candidate packaging. No package restore or .NET SDK is needed.
+Build on Windows 10/11 x64 with .NET Framework 4.8 using `./build.ps1 -Test` in PowerShell. Run `./release.ps1` for app checks, installer staging checks, payload verification and candidate packaging. No package restore or .NET SDK is needed. The first source build downloads the hash-pinned PresentMon console binary/license through `prepare-dependencies.ps1`; user installation remains offline. Tests must not request UAC or start a real recording helper/ETW session. Exercise helper argument validation and recording state transitions with fixtures; native resource probes remain read-only.
 
 Keep optimisation changes reversible, journal before mutation and verify process creation times. Preserve user changes made after the app applied a setting. New process policies must exclude the game, Windows components, security tools, drivers and game launchers. Use fake mutation platforms in tests; automated checks must not boost the host or install/uninstall the app on the host.
 
 Include the trigger, resulting behaviour and relevant test results in a pull request. Do not claim FPS improvements without game benchmarks, frame-time data, settings and hardware details.
+
+For RAM changes, distinguish working-set changes from committed memory or system-wide available RAM. Never infer FPS from memory readings. Keep automatic trimming pressure-aware and limited to the eligible session-start targets; exercise pressure thresholds, foreground/game exclusions, PID reuse and measured/skipped results with fakes. FPS comparisons must use valid frame-time data and a matching baseline, report negative differences as well as positive ones, and identify missing capture without inventing a zero or gain. Exercise optional capture tools through fake processes/fixtures rather than launching them during automated tests.
+
+Background resource controls must keep their target policy separate from suspension. Do not repeatedly change already suspended identities. Test foreground-family restoration and later eligibility, unavailable API/access paths, current-session checks, journal recovery and preservation of unrelated power-throttling flags. Keep app exceptions consistent across pause and resource policies, and never silently replace an explicit per-game mode when the default changes.
+
+Recording changes must retain each archive file, make recent-index and baseline-choice commits transactional, preserve unreadable source bytes during recovery, and reject incomplete/mixed/invalid baselines. Resource comparisons require sufficient valid counter coverage as well as duration and sample count. Exported CSV text must be safe to open in spreadsheet software and must not silently omit malformed archive files.

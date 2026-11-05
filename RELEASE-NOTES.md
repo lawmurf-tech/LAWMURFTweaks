@@ -1,4 +1,59 @@
-# LAWMURF Tweaks 1.8.0
+# LAWMURF Tweaks 1.9.5
+
+This release expands automatic background management and adds per-game choices, app exceptions and recording tools. Its goal is to reduce competing work while gaming. Actual performance changes depend on hardware, the game and background load; no measured FPS gain is claimed by the release build.
+
+- **73 controls:** 18 game/resource controls, 49 app groups and 6 service pauses. New app groups cover Vivaldi, Waterfox, Notepad++, Sublime Text, IntelliJ IDEA, PyCharm, WebStorm, JetBrains Rider, Android Studio, GitHub Desktop, Everything search and MEGA Desktop. Aliases remain part of one app group.
+- Three new reversible controls lower eligible background CPU priority, lower memory-page priority and request EcoQoS. Apps remain running. Original values are journaled for the same process instance, foreground families regain owned resource settings, and identifiable later user changes are preserved.
+- **Open:** visible apps stay open while eligible unfocused work/browser apps receive resource policies across 40 groups. Its windowless-only pause list grows to 9 utility groups. Communication/music remain protected.
+- **Performance:** reviews 40 pause groups, requests game Above normal priority and HighQoS for every game tier, and can apply resource controls to eligible targets that remain running. Communication/music remain protected.
+- **Ultimate performance:** reviews 49 pause groups, including optional chat/music, and requests game power, AC core-unparking, priority and HighQoS for every tier. Eligible targets that remain running can receive resource controls.
+- Performance/Ultimate retain one initial RAM-pressure check and trim only successfully paused eligible apps at 80% physical memory use or higher. Open leaves working-set trimming off. Competitive selections before exclusions total **64 / 55 / 23** in Ultimate / Performance / Open; selected counts do not establish applied changes or performance gains.
+- Search tweaks by title, description or executable. Filter Game, Apps, Services or Selected controls. **Keep apps running** excludes complete supported families from automatic pause/resource policies, and **Games** offers a mode override per tracked executable. A live session line reports successful pause/resource process counts separately from selected controls.
+- Pin a valid completed tweaks-off recording as the usual-performance baseline; newer runs do not replace a pinned choice. Export recording summaries to CSV, keep full archive JSON files, and recover completed entries from an unreadable recent index while preserving the original bytes.
+- Resource comparisons now require at least 80% valid counter coverage, in addition to duration/sample requirements. Missing, mixed and invalid recordings remain explicit. FPS and RAM/CPU/GPU values describe observed differences between comparable runs.
+- The standalone PresentMon 2.6.0 recorder remains included with its license in the installer and portable ZIP. Start/Stop recording, saved tweak states, game-end popups and local-only data remain available.
+
+## Downloads
+
+- `LawmurfTweaks-Setup-1.9.5.exe`: per-user offline installer with the FPS recorder.
+- `LawmurfTweaks-v1.9.5-booster-win-x64.zip`: portable program files and recorder.
+- `LawmurfTweaks-v1.9.5-github-source.zip`: source and build workflows without personal data or generated outputs. The first source build downloads hash-pinned recording dependencies.
+- `SHA256SUMS.txt` and `release-manifest.json`: final artifact integrity and validation records.
+
+Requires Windows 10/11 x64 and .NET Framework 4.8 or compatible newer Framework. This is an unsigned candidate. Automated checks use fixtures and fake native mutations; independent Windows/game benchmarks, UAC and publisher-signing checks remain in `RELEASE-CHECKLIST.md`.
+
+## Updating
+
+Exit portable copies before replacing program files and preserve `Data`. Run the newer setup for installed copies; pending restoration blocks replacement. Games, manual preferences and recording archives stay local and are preserved. Review the expanded mode descriptions and use Keep apps running for automatic exceptions. Resource controls skip unavailable/protected targets and report results in Activity. No service, driver or account-group change is installed for recording.
+
+## Previous release — 1.9.0
+
+RAM optimisation, larger selections and on-screen session feedback are the focus of this release.
+
+- Larger selection rows and checkbox targets make the 58-control grid easier to use. Smaller windows scroll to keep controls reachable.
+- Performance and Ultimate request pressure-aware background RAM optimisation once at boost start. Open keeps RAM trimming off. Eligible apps only are considered; game, foreground, Windows, driver, launcher and anti-cheat protections remain.
+- RAM results show measured working-set reductions and skipped targets. No system-wide cache purge or repeated trim runs during gameplay.
+- Popups show activation, RAM results, restoration and the session result after confirmed game exit. They do not take keyboard focus and can appear while the main window is in the tray.
+- Start / Stop recording is available in the top toolbar, tray menu and Performance & FPS. Intel's signed, hash-pinned PresentMon 2.6.0 recorder is included in the installer and portable ZIP with its MIT notice. There is no manual dependency setup. Windows can request permission for the recording-only helper when recording begins; no service or account-group change is installed.
+- Every recording saves FPS, system RAM/CPU/GPU averages, whether tweaks were ON/OFF, selected controls, applied action groups and timestamped changes. Recordings remain as individual JSON files even after they leave the compact recent index; FPS-unavailable recordings are retained too. The app exposes recording details and the full recording folder.
+- Stop/game-end popups compare matching tweaks-off and tweaks-on recordings. RAM is shown in MB and CPU/GPU usage differences in percentage points, with baseline and recording averages to two decimals and unrounded aggregates stored. Valid FPS requires 300 frame intervals over 10 seconds; resource comparisons need at least 10-second recordings and five valid samples/seconds for each metric. Mixed sessions, missing counters and negative differences are handled explicitly. These are measured differences between runs, not proof of an exact tweak-caused saving.
+- Competitive automatic selections now total 49 / 40 / 18 actions in Ultimate / Performance / Open. Applied and skipped results remain separate from selected counts.
+- Application, installer and package metadata advance together to 1.9.0. Build/package scripts read the release version from `VERSION`.
+
+## Downloads
+
+- `LawmurfTweaks-Setup-1.9.0.exe`: per-user offline installer.
+- `LawmurfTweaks-v1.9.0-booster-win-x64.zip`: portable program files.
+- `LawmurfTweaks-v1.9.0-github-source.zip`: source and GitHub workflows without personal data or generated outputs.
+- `SHA256SUMS.txt` and `release-manifest.json`: candidate integrity and validation records.
+
+Requires Windows 10/11 x64 and .NET Framework 4.8 or compatible newer Framework. This is an unsigned candidate. Signing, independent Windows/game testing and repeatable frame-time benchmarks remain separate checks in `RELEASE-CHECKLIST.md`. No measured FPS improvement for this app is claimed by the release tests.
+
+## Updating
+
+Exit portable copies before replacing program files and keep `Data`. Run the new setup for installed copies; unresolved recovery blocks replacement. Existing reviewed modes and saved manual choices remain available. Installed data stays in `%LOCALAPPDATA%\LawmurfTweaks\Data`; uninstall preserves it. The recorder is installed automatically. Start/Stop a scene with tweaks off, then repeat with tweaks on, to create a comparison.
+
+## Previous release — 1.8.0
 
 Three automatic boost modes now control optional background activity alongside the detected game's preset.
 

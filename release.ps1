@@ -30,7 +30,7 @@ if (-not $SkipTests) {
 $manifest = [ordered]@{
     Product = 'LAWMURF Tweaks'
     Version = $version
-    ReleaseDate = '2026-11-04'
+    ReleaseDate = '2026-11-05'
     Status = 'Unsigned release candidate'
     Platform = 'Windows 10/11 x64; .NET Framework 4.8'
     AutomatedAppChecks = $appValidation
@@ -38,6 +38,7 @@ $manifest = [ordered]@{
     EmbeddedPayloadVerification = 'Passed'
     CleanMachineValidation = 'Pending'
     GamePerformanceBenchmarks = 'Not measured'
+    BundledRecorder = 'Intel PresentMon 2.6.0 x64; official SHA-256 verified; MIT notice included'
     GitHubWorkflowExecution = 'Prepared locally; not executed'
     Artifacts = $artifacts
 }

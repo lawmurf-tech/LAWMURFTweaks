@@ -17,7 +17,7 @@ internal static class InstallerTests
     public static int Main()
     {
         fixtures = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fixtures", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)); Directory.CreateDirectory(fixtures);
-        try { PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures); return 0; }
+        try { PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); LegacyRecorderUpgradeChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures); return 0; }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
     private static VerifiedPayload Payload(string content = "release")
@@ -36,7 +36,7 @@ internal static class InstallerTests
     }
     private static void PayloadChecks()
     {
-        var payload = Payload(); Check(payload.Files.Count == 3 && payload.Bytes > 0, "verified payload contains exactly three app files");
+        var payload = Payload(); Check(payload.Files.Count == 6 && payload.Bytes > 0, "verified payload includes app, recorder and redistribution notices");
         string target = Path.Combine(fixtures, "extracted"); payload.Extract(target);
         Check(Directory.GetFiles(target).Select(Path.GetFileName).OrderBy(n => n).SequenceEqual(InstallIdentity.PayloadNames.OrderBy(n => n)), "safe extraction writes only the allowlisted payload files");
         Throws<IOException>(() => payload.Extract(target), "extraction refuses a nonempty target");
@@ -85,6 +85,27 @@ internal static class InstallerTests
         Throws<IOException>(() => f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "setup refuses to downgrade a newer installed release");
         next.Directory = Path.Combine(f.Parent, "AnotherApp"); File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(next));
         Throws<InvalidDataException>(() => f.Engine.Uninstall(m => { }), "tampered receipt paths cannot authorize file removal");
+    }
+    private static void LegacyRecorderUpgradeChecks()
+    {
+        var fixture = new Fixture("lru"); fixture.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { });
+        var receipt = fixture.Engine.ReadReceipt(); receipt.Version = "1.8.0";
+        receipt.Files = receipt.Files.Where(f => InstallIdentity.LegacyReceiptNames.Contains(f.Name)).ToList();
+        foreach (string name in InstallIdentity.PayloadNames.Where(n => !InstallIdentity.LegacyReceiptNames.Contains(n))) File.Delete(Path.Combine(fixture.Root, name));
+        string receiptFile = Path.Combine(fixture.Root, InstallIdentity.ReceiptFile); File.WriteAllText(receiptFile, new JavaScriptSerializer().Serialize(receipt));
+        Check(fixture.Engine.ReadReceipt().Version == "1.8.0", "a pre-recorder receipt remains valid for upgrades");
+        File.WriteAllText(Path.Combine(fixture.Root, "PresentMon.exe"), "user file");
+        Throws<IOException>(() => fixture.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "an upgrade cannot overwrite a recorder file absent from the old receipt");
+        Check(File.ReadAllText(Path.Combine(fixture.Root, "PresentMon.exe")) == "user file", "a conflicting recorder file is preserved");
+        File.Delete(Path.Combine(fixture.Root, "PresentMon.exe"));
+        fixture.Engine.Install(Payload("with-recorder"), new byte[] { 2 }, new InstallChoices(), m => { });
+        Check(fixture.Engine.ReadReceipt().Files.Any(f => f.Name == "PresentMon.exe") && File.ReadAllText(Path.Combine(fixture.Root, "PresentMon.exe")).EndsWith(":with-recorder"), "upgrading an old install adds the bundled recorder and owns its exact file");
+        fixture = new Fixture("lrx"); fixture.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { });
+        receipt = fixture.Engine.ReadReceipt(); receipt.Files = receipt.Files.Where(f => InstallIdentity.LegacyReceiptNames.Contains(f.Name)).ToList();
+        File.WriteAllText(Path.Combine(fixture.Root, InstallIdentity.ReceiptFile), new JavaScriptSerializer().Serialize(receipt));
+        File.WriteAllText(Path.Combine(fixture.Root, "PresentMon.exe"), "unowned recorder");
+        fixture.Engine.Uninstall(m => { });
+        Check(File.ReadAllText(Path.Combine(fixture.Root, "PresentMon.exe")) == "unowned recorder", "uninstalling a legacy receipt removes only the files that receipt owns");
     }
     private static void JunctionChecks()
     {

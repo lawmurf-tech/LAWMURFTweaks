@@ -106,7 +106,7 @@ namespace LawmurfTweaks
             if (GetSystemTimes(out idle, out kernel, out user))
             {
                 ulong total = kernel.Value + user.Value;
-                if (lastTotal > 0 && total > lastTotal) s.Cpu = Math.Max(0, Math.Min(100, 100.0 * (1 - (idle.Value - lastIdle) / (double)(total - lastTotal))));
+                if (lastTotal > 0 && total > lastTotal) { s.Cpu = Math.Max(0, Math.Min(100, 100.0 * (1 - (idle.Value - lastIdle) / (double)(total - lastTotal)))); s.CpuValid = true; }
                 lastIdle = idle.Value; lastTotal = total;
             }
             var memory = new MemoryStatus();
@@ -114,6 +114,7 @@ namespace LawmurfTweaks
             {
                 s.TotalMemoryMb = memory.TotalPhysical / 1048576.0; s.UsedMemoryMb = (memory.TotalPhysical - memory.AvailablePhysical) / 1048576.0;
                 s.MemoryPercent = s.UsedMemoryMb / s.TotalMemoryMb * 100;
+                s.RamValid = s.TotalMemoryMb > 0;
             }
             return s;
         }

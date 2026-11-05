@@ -66,6 +66,7 @@ public static class GameProfileChecks
     private static bool SafeAutomaticOptions(Preferences p)
     {
         return p.AutoBoost && !p.DisableCpuIdle && !p.SuspendApps && !p.TrimWorkingSets && !p.SuspendExplorer && !p.GameDesktop
+            && !p.LowerBackgroundCpuPriority && !p.LowerBackgroundMemoryPriority && !p.BackgroundEcoQos && p.BackgroundResourceApps.Count == 0
             && !p.DisableMouseAcceleration && !p.ClearClipboard && !p.PauseUpdates && p.BackgroundApps.Count == 0
             && p.Services.All(s => new[] { "WSearch", "DiagTrack", "MapsBroker" }.Contains(s, StringComparer.OrdinalIgnoreCase));
     }

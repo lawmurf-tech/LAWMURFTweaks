@@ -24,7 +24,7 @@ public static class ModeChecks
         var upgraded = new JavaScriptSerializer().Deserialize<AppData>("{\"SetupCompleted\":true,\"AutomaticGameProfiles\":false,\"Preferences\":{\"BackgroundApps\":[\"chrome\"]},\"Games\":[]}");
         Check(upgraded.SetupCompleted && !upgraded.ModesConfigured && !upgraded.AutomaticGameProfiles && upgraded.Preferences.BackgroundApps.Single() == "chrome", "a completed legacy setup still needs the new review and preserves saved manual choices");
         var ultimate = BoostModes.PauseTargets("ultimate"); var performance = BoostModes.PauseTargets("performance"); var open = BoostModes.PauseTargets("open");
-        Check(ultimate.Count == 37 && performance.Count == 28 && open.Count == 7, "mode policies choose 37, 28 and 7 independent app groups");
+        Check(ultimate.Count == 49 && performance.Count == 40 && open.Count == 9, "mode policies choose 49, 40 and 9 independent app groups");
         Check(open.All(t => performance.Any(p => p.Id == t.Id)) && performance.All(t => ultimate.Any(p => p.Id == t.Id)), "less intrusive modes use strict subsets of the optional app targets");
         foreach (string name in new[] { "Discord", "Spotify", "Zoom", "ms-teams", "slack", "WhatsApp", "Telegram", "Signal" })
             Check(!performance.Any(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)) && ultimate.Any(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)), "Performance preserves a useful app that Ultimate can pause: " + name);
@@ -32,14 +32,33 @@ public static class ModeChecks
             Check(WindowsSystem.IsProtectedName(name) && !ultimate.Any(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)), "all modes preserve drivers, launchers, recording and system components: " + name);
         var game = new Game { Name = "Fortnite", Executable = @"C:\Games\FortniteClient-Win64-Shipping.exe" };
         var decisions = BoostModes.All.Select(m => GameProfiles.DecideForMode(game, m.Id)).ToList();
-        Check(decisions.Select(d => d.Signature).Distinct().Count() == 3 && decisions.Select(d => d.EnabledIds.Count).SequenceEqual(new[] { 48, 39, 18 }), "the same competitive title produces distinct mode signatures and selected action sets");
+        Check(decisions.Select(d => d.Signature).Distinct().Count() == 3 && decisions.Select(d => d.EnabledIds.Count).SequenceEqual(new[] { 64, 55, 23 }), "the same competitive title produces distinct mode signatures and selected action sets");
+        Check(decisions.Take(2).All(d => d.Options.TrimWorkingSets && d.Options.PressureAwareRamTrim) && !decisions[2].Options.TrimWorkingSets && !decisions[2].Options.PressureAwareRamTrim, "Performance and Ultimate request pressure-aware RAM optimisation while Open keeps app working sets");
         Check(decisions.All(d => d.Options.PrioritiseGame && d.Options.PreventEfficiencyThrottling && d.Options.TrackBackgroundApps && !d.Options.DisableCpuIdle && !d.Options.SuspendExplorer && !d.Options.PauseUpdates && !d.Options.ClearClipboard), "competitive modes retain game priority/QoS without intrusive idle, shell, update or clipboard changes");
         Check(decisions[2].Options.BackgroundOnly && !decisions[0].Options.BackgroundOnly && !decisions[1].Options.BackgroundOnly, "Open mode limits pauses to windowless app families");
+        Check(decisions.All(d => d.Options.LowerBackgroundCpuPriority && d.Options.LowerBackgroundMemoryPriority && d.Options.BackgroundEcoQos && d.Options.BackgroundResourceApps.Count > 0), "every automatic mode has reviewed soft CPU, memory and QoS targets as well as its own pause policy");
+        Check(BoostModes.ResourceTargets("open").Count == 40 && BoostModes.ResourceTargets("performance").Count == 40 && BoostModes.ResourceTargets("ultimate").Count == 49, "Open softly manages the larger work/browser set while keeping visible apps running");
+        foreach (string name in new[] { "Discord", "Spotify", "Zoom", "ms-teams", "slack", "WhatsApp", "PhoneExperienceHost", "Telegram", "Signal" })
+            Check(!decisions[1].Options.BackgroundResourceApps.Contains(name, StringComparer.OrdinalIgnoreCase) && !decisions[2].Options.BackgroundResourceApps.Contains(name, StringComparer.OrdinalIgnoreCase), "Performance and Open preserve communication/music from soft controls too: " + name);
+        foreach (string name in new[] { "vivaldi", "waterfox", "notepad++", "sublime_text", "idea64", "pycharm64", "webstorm64", "rider64", "studio64", "GitHubDesktop", "Everything", "MEGAsync" })
+            Check(TweakCatalog.IsKnownApp(name) && performance.Count(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)) == 1, "new optional app has one exact reviewed target: " + name);
+        Check(open.Any(t => t.ProcessName == "Everything") && open.Any(t => t.ProcessName == "MEGAsync"), "Open can pause reviewed windowless search and cloud-sync apps");
+        var manual = new Preferences { HighPerformance = false, BlockWindowsKey = false };
+        TweakCatalog.Options.Single(t => t.Id == "background-cpu").Write(manual, true);
+        Check(manual.BackgroundResourceApps.Count > 0 && !manual.BackgroundResourceApps.Contains("Discord", StringComparer.OrdinalIgnoreCase) && !manual.SuspendApps && manual.HasBackgroundResourceTweaks, "manual soft controls receive useful work/browser targets without enabling suspension or changing communication apps");
+        foreach (string mode in new[] { "performance", "ultimate" })
+        {
+            var general = GameProfiles.DecideForMode(new Game { Name = "Custom game", Executable = @"C:\Games\CustomGame.exe" }, mode);
+            var lightGame = GameProfiles.DecideForMode(new Game { Name = "Terraria", Executable = @"C:\Games\Terraria.exe" }, mode);
+            Check(general.Options.PrioritiseGame && general.Options.PreventEfficiencyThrottling && lightGame.Options.PrioritiseGame && lightGame.Options.PreventEfficiencyThrottling, "stronger modes request reversible game CPU priority and HighQoS across every game tier: " + mode);
+        }
+        Check(!GameProfiles.DecideForMode(new Game { Name = "Terraria", Executable = @"C:\Games\Terraria.exe" }, "open").Options.HighPerformance, "Open keeps the light title's original power preference while reducing background contention");
         var light = GameProfiles.DecideForMode(new Game { Name = "Terraria", Executable = @"C:\Games\Terraria.exe" }, "ultimate");
         Check(light.Options.HighPerformance && light.Options.UnparkCores && light.Options.PrioritiseGame && light.Options.PreventEfficiencyThrottling, "Ultimate requests its strongest reversible CPU controls for a light title too");
         foreach (string id in new[] { "ultimate", "performance", "open" }) Check(GameProfiles.DecideForMode(null, id).EnabledIds.Count == 0, "no mode pauses apps or changes settings while waiting for a game: " + id);
         decisions[0].Options.BackgroundApps.Clear();
-        Check(GameProfiles.DecideForMode(game, "ultimate").Options.BackgroundApps.Count >= 37 && new AppData().Preferences.BackgroundApps.Count == 0, "mode construction returns independent settings and leaves saved manual selections alone");
+        decisions[0].Options.BackgroundResourceApps.Clear();
+        Check(GameProfiles.DecideForMode(game, "ultimate").Options.BackgroundApps.Count >= 49 && GameProfiles.DecideForMode(game, "ultimate").Options.BackgroundResourceApps.Count >= 49 && new AppData().Preferences.BackgroundApps.Count == 0 && new AppData().Preferences.BackgroundResourceApps.Count == 0, "mode construction returns independent pause/resource settings and leaves saved manual selections alone");
     }
     private static BackgroundProcessSnapshot P(int pid, string name, long ticks, bool visible = false, bool foreground = false)
     { return new BackgroundProcessSnapshot { Pid = pid, Name = name, StartTicks = ticks, Visible = visible, Foreground = foreground, Manageable = true }; }
@@ -55,6 +74,11 @@ public static class ModeChecks
         Check(!BackgroundAppPolicy.Select(new[] { P(5, "Acrobat", 500), P(6, "AcroRd32", 600, false, true) }, options, new int[0]).Any(), "foreground protection spans the Acrobat/Reader alias family");
         var inaccessible = P(9, "chrome", 900); inaccessible.Manageable = false;
         Check(BackgroundAppPolicy.Select(new[] { inaccessible, P(0, "chrome", 1), P(10, "chrome", 0) }, options, new int[0]).Count == 0, "inaccessible and incomplete process identities are skipped");
+        options.BackgroundOnly = true; options.BackgroundResourceApps = new List<string> { "chrome", "Acrobat", "AcroRd32", "unknown", "NvContainer" };
+        Check(BackgroundAppPolicy.SelectResources(items, options, new int[0]).Select(p => p.Pid).SequenceEqual(new[] { 1, 2, 5, 6, 7 }), "soft controls retain visible unfocused apps as targets while excluding protected and foreground families");
+        Check(!BackgroundAppPolicy.SelectResources(new[] { P(5, "Acrobat", 500), P(6, "AcroRd32", 600, false, true) }, options, new int[0]).Any(), "resource foreground protection covers every alias in the same cached family");
+        Check(BackgroundAppPolicy.SameFamily("acrobat", "ACRORD32") && BackgroundAppPolicy.SameFamily("CustomEditor", "customeditor") && !BackgroundAppPolicy.SameFamily("CustomEditor", "OtherEditor"), "cached family lookup retains alias and unknown custom-name semantics");
+        Check(BackgroundAppPolicy.SelectResources(new[] { P(1, "chrome", 100), P(1, "chrome", 100), P(2, "chrome", 200) }, options, new[] { 2 }).Count == 0, "resource policies deduplicate identities and exclude a tracked game's entire app family");
     }
     private static Preferences Options()
     { return new Preferences { HighPerformance = false, SuspendApps = true, TrackBackgroundApps = true, BackgroundApps = new List<string> { "chrome" } }; }
@@ -102,9 +126,11 @@ public static class ModeChecks
             Render(window, Path.Combine(root, "mode-" + mode.Id + "-1080.png"), 1080, 709);
             var host = (FrameworkElement)window.FindName("PageHost"); var picker = Descendants(host).OfType<ComboBox>().Single(c => Convert.ToString(c.Tag) == "boost-mode");
             Check(picker.Items.Count == 3 && (string)picker.SelectedItem.GetType().GetProperty("Id").GetValue(picker.SelectedItem, null) == mode.Id, "the main window exposes and selects the requested mode: " + mode.Name);
-            var scroll = (FrameworkElement)window.FindName("PageScroll");
-            Check(Fits(picker, scroll) && Descendants(host).OfType<CheckBox>().All(c => Fits(c, scroll)), "the mode selector and all 58 actions fit at minimum size: " + mode.Name);
-            int expected = mode.Id == "ultimate" ? 48 : mode.Id == "performance" ? 39 : 18;
+            var scroll = (ScrollViewer)window.FindName("PageScroll");
+            var checkboxes = Descendants(host).OfType<CheckBox>().ToList();
+            Check(Fits(picker, scroll) && checkboxes.All(c => Fits(c, host) && c.ActualHeight >= 20), "the mode selector fits the viewport and every selection has a larger reachable target: " + mode.Name);
+            Check(checkboxes.Count(c => Convert.ToString(c.Tag) != "automatic-mode") == 73 && scroll.ExtentHeight + 1 >= host.ActualHeight, "all 73 actions remain reachable through the booster scroll extent: " + mode.Name);
+            int expected = mode.Id == "ultimate" ? 64 : mode.Id == "performance" ? 55 : 23;
             Check(Descendants(host).OfType<CheckBox>().Count(c => c.IsChecked == true && Convert.ToString(c.Tag) != "automatic-mode") == expected, "actual production checkboxes reflect the mode policy: " + mode.Name);
         }
         var setup = (Window)type.GetMethod("CreateFirstRunDialog", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null); var combo = Descendants((DependencyObject)setup.Content).OfType<ComboBox>().Single();

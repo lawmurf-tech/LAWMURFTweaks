@@ -16,8 +16,8 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("LAWMURF Tweaks Setup")]
 [assembly: AssemblyProduct("LAWMURF Tweaks")]
 [assembly: AssemblyCompany("LAWMURF")]
-[assembly: AssemblyVersion("1.8.0.0")]
-[assembly: AssemblyFileVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.9.5.0")]
+[assembly: AssemblyFileVersion("1.9.5.0")]
 
 namespace Lawmurf.Setup
 {
@@ -115,7 +115,7 @@ namespace Lawmurf.Setup
             heading = Text(uninstall ? "Ready to remove?" : updating ? "Keep your setup. Get the update." : "Ready to play.", 29, "#FFFFFF", true); brand.Children.Add(heading); detail = Text(uninstall ? "Remove the application and its shortcuts. Your settings and recovery data stay on this PC." : updating ? "Update or repair LAWMURF Tweaks " + existing.Version + ". Your settings, first-time setup choices and tracked games are preserved." : "Install the game booster for your Windows account. First-time setup will help you choose how it runs.", 12, "#BBBBBB"); detail.Margin = new Thickness(0, 9, 0, 22); brand.Children.Add(detail); grid.Children.Add(brand);
             var body = new StackPanel(); Grid.SetRow(body, 1); grid.Children.Add(body);
             var pathPanel = new StackPanel(); pathPanel.Children.Add(Text("INSTALL LOCATION", 9, "#AAAAAA", true)); location = Text(InstallIdentity.InstalledDirectory, 12, "#FFFFFF"); location.Margin = new Thickness(0, 7, 0, 0); pathPanel.Children.Add(location);
-            pathPanel.Children.Add(Text("For this user · Windows 10 / 11 x64 · .NET Framework 4.8", 10, "#999999"));
+            pathPanel.Children.Add(Text("For this user · Windows 10 / 11 x64 · .NET Framework 4.8 · FPS recorder included", 10, "#999999"));
             body.Children.Add(new Border { Background = Brush("#111111"), BorderBrush = Brush("#333333"), BorderThickness = new Thickness(1), Padding = new Thickness(17), Child = pathPanel });
             startMenu = Check("Create a Start menu shortcut", existing == null || existing.StartMenu); desktop = Check("Create a desktop shortcut", existing != null && existing.Desktop); launch = Check("Open LAWMURF Tweaks when I finish", true);
             startMenu.Margin = new Thickness(0, 21, 0, 9); desktop.Margin = new Thickness(0, 0, 0, 9); launch.Margin = new Thickness(0, 0, 0, 9);

@@ -1,4 +1,83 @@
-# Release checklist — 1.8.0
+# Release checklist — 1.9.5
+
+Validation date: **2026-11-05**. Status: **unsigned release candidate, verified locally**. The 1.9.5 release pipeline passed **999 application checks and 66 installer staging checks**. Native process-policy mutations use fakes; no host installation, UAC prompt, live game benchmark, publisher signing or GitHub publication was performed. Previous-version results remain historical records.
+
+## Automated 1.9.5 candidate checks
+
+- [x] Application build and complete suite: **999 checks passed**, including 73 distinct controls, 49 app groups and all three mode policies.
+- [x] **41 background resource checks** exercise reversible CPU/memory/EcoQoS policies through fakes: foreground/game/protected-family exclusions, current-session and PID/start-time identity checks, journal-before-mutation, later-edit preservation, focus restoration/reapplication, failed restoration and unavailable support.
+- [x] Pause/resource targets share a snapshot; suspended identities do not also receive resource controls. Existing one-shot, pressure-aware working-set trimming remains covered.
+- [x] **38 quality-of-life checks** cover per-game default/override modes, app-family exceptions, search/category filtering, saved manual settings, baseline actions and stale control guards. Games Set executable/Remove actions cannot change the library after boosting begins.
+- [x] Hidden production UI renders cover minimum supported layouts, larger targets, reachable results, game mode pickers and recording actions. No live window focus or keyboard-only navigation claim is made by renders.
+- [x] **27 recording stability checks** cover baseline pin/clear behavior, CSV export, retained archives, transactional history updates, index recovery and at least 80% valid resource-counter coverage. New process-policy and recording tests perform no live game tuning or UAC interaction.
+- [x] Installer staging suite: **66 checks passed**, including bundled recorder/license, legacy-receipt upgrades, ownership conflicts and uninstall/data preservation. The physical junction fixture was explicitly skipped after **Access denied** and is not counted as passed.
+- [x] `release.ps1` verified 1.9.5 executable/installer/package versions, SHA-256 hashes, the exact six-file portable payload, pinned PresentMon bytes, source private-data exclusions and standalone embedded installer extraction. No host installation was performed.
+
+## 1.9.5 candidate integrity record
+
+| Component | Recorded result |
+|---|---|
+| Application | **999 checks passed**; native process-policy mutations use fakes. |
+| Installer | **66 staging checks passed**; no host installation. |
+| Combined automated checks | **1,065 passed.** |
+| Portable/source archives and embedded setup payload | Passed: exact portable contents, private-data exclusions, matching versions/hashes and standalone embedded extraction verified for 1.9.5. |
+| Physical junction capability fixture | Skipped: Access denied; not counted as a pass. Live validation remains pending. |
+| Bundled recorder | PresentMon 2.6.0 x64 packaged bytes match the official pinned SHA-256; MIT notice included. |
+| Live game performance | Not benchmarked. Mode/action counts are not FPS evidence. |
+| Publisher signing | Not performed; candidate is unsigned. |
+| GitHub CI/publication | No remote execution or publication claimed by local packaging. |
+
+## Independent 1.9.5 Windows/game checks
+
+- [ ] Exercise Open with visible work/browser apps, foreground switching, multiple windows and supported helpers. Owned resource priorities should restore on focus; eligible background work can be managed again after focus loss.
+- [ ] Exercise Performance while using Discord/music/calls, and Ultimate with optional apps/unsaved work. Verify only eligible groups change and game, Windows, security, driver, launcher and anti-cheat processes remain available.
+- [ ] Compare repeated identical game scenes with no boost and each mode. Record hardware, settings, frame cap, average FPS, frame times, background load and temperatures. Measure before attributing a substantial gain to the new policies.
+- [ ] Verify Windows 10/11 resource API availability, access denials, pending recovery, app/PID restart, later user edits and precise restoration.
+- [ ] Exercise Start/Stop recording, approved/declined UAC, game exit during startup, helper cleanup and tray mode. Pin/clear an unboosted baseline and check positive/negative comparisons plus missing-counter messages.
+- [ ] Check per-game overrides and keep-app exceptions with real installations; test migration, keyboard-only navigation, high DPI, scrolling and popup focus behavior.
+- [ ] Complete clean-machine install/update/repair/uninstall, startup, publisher signing and the general public-distribution checks retained below.
+
+## Historical 1.9.0 validation record
+
+Validation date: **2026-11-04**. Status: **unsigned release candidate, verified locally**. Automated mutation checks use isolated fixtures and fakes; no host installation, live game benchmark or publisher signing was performed. Historical results below describe their named versions.
+
+## Automated 1.9.0 candidate checks
+
+- [x] Application build and complete test suite: **816 checks passed**, including recorded tweak states, retained recording files, duration-weighted RAM/CPU/GPU comparisons, exclusion of post-game idle samples, FPS parsing, helper argument validation and production UI layouts. Native mutations use fakes; tests do not launch a live recording helper, UAC prompt or game. Resource lifetime uses an isolated owned test process.
+- [x] Installer staging suite: **66 checks passed**, including bundled recorder files/notices, upgrades from older receipts, conflicting unowned files and receipt-specific uninstall. The physical junction capability fixture was explicitly skipped after **Access denied** and is not counted as a pass.
+- [x] Larger selection controls remain reachable through the scroll extent at minimum window size; all 58 actions and automatic mode selections are checked in production layout renders.
+- [x] Shared desktop notification layout renders without showing a window. Popup properties disable activation and taskbar entries; persisted game summaries, popup migration and recorder/scenario editing locks are checked.
+- [x] Fake-platform RAM checks cover a single session-start pressure check, no recurring trim, successfully paused targets, protected/foreground/game exclusions, identity races, unavailable measurements and skipped actions.
+- [x] FPS fixture checks require valid frame data and a matching executable/scenario baseline; absent/invalid capture, lower FPS and mixed sessions do not invent gains or replace a valid baseline.
+- [x] `release.ps1` verified candidate SHA-256 hashes, executable/installer versions, exact portable contents, source private-data exclusions and standalone embedded payload extraction for 1.9.0.
+
+## 1.9.0 candidate integrity record
+
+| Component | Recorded result |
+|---|---|
+| Application | 816 checks passed; native mutations use fakes. |
+| Installer | 66 staging checks passed; no host installation. |
+| Combined automated checks | **882 passed.** |
+| Physical junction capability fixture | Skipped: Access denied; not counted as a pass. Live validation remains pending. |
+| Standalone embedded installer payload | Version and SHA-256 verification passed for 1.9.0 without installation. |
+| Portable/source archives and artifact hashes | Passed: portable contents match the tested build, source excludes private/generated data, and artifact versions/hashes match. |
+| Included recorder | Official PresentMon 2.6.0 x64 SHA-256 and Intel Authenticode signature verified; console help runs without extra runtime installation. License included. |
+| Live PresentMon capture and game performance | A standard-access trace smoke attempt was denied by Windows; no game frames were captured or benchmarked. Elevated recording-helper/UAC behavior requires independent live validation. Parser/comparison tests use fixtures. |
+| Clean-machine installation, startup, tray and UAC | Not performed by the automated release checks. |
+| Publisher signing | Not performed; application and setup are unsigned candidates. |
+| GitHub CI/draft workflow | Prepared locally; not executed or published on GitHub. |
+
+## Independent 1.9.0 Windows/game checks
+
+- [ ] Verify included PresentMon capture through Start/Stop in toolbar/tray on Windows 10/11. Exercise approved/declined UAC, game exit during startup, helper cleanup, standard/administrator accounts and recording while the app is hidden. Failed tracing must leave boosting/restoration usable.
+- [ ] Record an unboosted baseline and repeated equivalent boosted runs; check positive and negative comparisons and no-baseline/no-capture messages. Keep resolution, game settings, frame cap and benchmark route consistent.
+- [ ] Verify RAM pressure behavior on low- and high-memory systems; compare working-set results against observed processes and check resume/page-reload behavior.
+- [ ] Confirm popups take no keyboard focus, close cleanly, work from tray mode and respect available monitor work areas. Check borderless and exclusive fullscreen games separately.
+- [ ] Verify live keyboard-only navigation, high-DPI selection targets and scrolling on supported Windows display configurations.
+- [ ] Check game exit, game/process restart, switching games/modes, manual Restore, pending recovery and app exit while a capture is active.
+- [ ] Complete signing, install/update/uninstall, startup, UAC, high-DPI, accessibility and independent game checks listed in the historical general checklist below.
+
+## Historical 1.8 validation record
 
 Validation date: **2026-11-04**. Status: **unsigned release candidate, prepared locally for GitHub**. Automated mutation/installer tests use isolated fixtures and fake integration. They do not establish live Windows/game performance.
 

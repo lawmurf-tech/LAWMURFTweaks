@@ -31,6 +31,12 @@ internal static class Tests
         {
             StorageChecks(); CatalogChecks(); PresetGuardChecks(); WindowsKeyChecks(); InputChecks.Run(Check, Store); QosChecks.Run(Check, Store); LegacyRecoveryChecks(); AdvancedChecks(); ScopeChecks(); DiscoveryChecks(); MetricsChecks(); GameProfileChecks.Run(Check, Store); InterfaceChecks(); ReleaseChecks.Run(Check, root);
             ModeChecks.Run(Check, Store, root);
+            RamChecks.Run(Check, Store); PerformanceChecks.Run(Check, Store);
+            PerformanceUiChecks.Run(Check, root);
+            RecordingChecks.Run(Check, Store);
+            BackgroundResourceChecks.Run(Check, Store);
+            Quality195Checks.Run(Check, Store, root);
+            Recording195Checks.Run(Check, Store);
             Console.WriteLine("\n" + checks + " checks passed. Fixtures and rendered views: " + root); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -50,9 +56,9 @@ internal static class Tests
     { var service = new BoostService(store, system, new FakeTweaks(store)); service.Start(new Preferences { PrioritiseGame = true }, new[] { 42 }, () => { }); return service; }
     private static void CatalogChecks()
     {
-        Check(TweakCatalog.Options.Count == 58 && TweakCatalog.Options.Select(o => o.Id).Distinct().Count() == 58, "58 built-in actions have distinct identifiers");
-        Check(TweakCatalog.Options.Count(o => o.Category == "Game") == 15 && TweakCatalog.Options.Count(o => o.Category == "Apps") == 37 && TweakCatalog.Options.Count(o => o.Category == "Services") == 6, "catalogue counts 15 game controls, 37 app targets and 6 service targets");
-        Check(TweakCatalog.Options.Where(o => o.Category == "Apps").Select(o => o.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 37, "app pause presets target 37 distinct canonical executable names");
+        Check(TweakCatalog.Options.Count == 73 && TweakCatalog.Options.Select(o => o.Id).Distinct().Count() == 73, "73 built-in actions have distinct identifiers");
+        Check(TweakCatalog.Options.Count(o => o.Category == "Game") == 18 && TweakCatalog.Options.Count(o => o.Category == "Apps") == 49 && TweakCatalog.Options.Count(o => o.Category == "Services") == 6, "catalogue counts 18 game/resource controls, 49 app targets and 6 service targets");
+        Check(TweakCatalog.Options.Where(o => o.Category == "Apps").Select(o => o.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 49, "app pause presets target 49 distinct canonical executable names");
         foreach (var option in TweakCatalog.Options)
         {
             var prefs = new Preferences(); foreach (var reset in TweakCatalog.Options) reset.Write(prefs, false);
@@ -221,8 +227,8 @@ internal static class Tests
         Check(visible.Contains("Disable Windows key") && Descendants(host).OfType<CheckBox>().Any(c => Convert.ToString(c.Tag) == "automatic-mode" && c.IsChecked == true), "automatic profile selection is enabled and Windows-key state remains visible");
         Check(!Descendants(host).OfType<Expander>().Any(), "booster options have no collapsed sections or submenus");
         var allTweaks = Descendants(host).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single(p => Convert.ToString(p.Tag) == "all-tweaks");
-        Check(Descendants(allTweaks).OfType<CheckBox>().Count(c => c.Tag is string) == 58, "all 58 tweak checkboxes share one immediately available list");
-        Check(allTweaks.Columns == 4 && allTweaks.Rows == 15, "all 58 settings use a compact four-column matrix");
+        Check(Descendants(allTweaks).OfType<CheckBox>().Count(c => c.Tag is string) == 73, "all 73 tweak checkboxes share one searchable list");
+        Check(allTweaks.Columns == 4 && allTweaks.Rows == 19, "all 73 settings retain larger targets in a four-column matrix");
         Check(Descendants(allTweaks).OfType<CheckBox>().All(c => !c.IsHitTestVisible && c.IsChecked == false), "waiting automatic mode chooses no tweaks and prevents manual edits");
         Check(Descendants(host).OfType<Button>().Any(b => Convert.ToString(b.Tag) == "competitive-setup"), "the main booster exposes the manual competitive setup guide");
         Render(window, "booster-simple.png"); CheckFits(window, host, "automatic waiting view at 1280×880");
@@ -239,7 +245,7 @@ internal static class Tests
         Render(window, "booster-auto-fortnite.png"); CheckFits(window, host, "detected competitive profile at 1280×880");
         Check(TextOf(host).Contains("Fortnite") && TextOf(host).Contains("Competitive"), "detected game and the selected title preset are shown together");
         allTweaks = Descendants(host).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single(p => Convert.ToString(p.Tag) == "all-tweaks");
-        Check(Descendants(allTweaks).OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).OrderBy(x => x).SequenceEqual(new[] { "cpu-core", "filter", "game-priority", "game-qos", "power", "service-DiagTrack", "service-MapsBroker", "service-WSearch", "sticky", "toggle", "windows-key" }), "automatic competitive choices drive the actual 58 displayed option states");
+        Check(Descendants(allTweaks).OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => Convert.ToString(c.Tag)).OrderBy(x => x).SequenceEqual(new[] { "cpu-core", "filter", "game-priority", "game-qos", "power", "service-DiagTrack", "service-MapsBroker", "service-WSearch", "sticky", "toggle", "windows-key" }), "the base competitive preset drives the displayed option states independently of mode additions");
         Render(window, "booster-auto-fortnite-1080.png", 1080, 709); CheckFits(window, host, "detected competitive profile at minimum native client size");
         type.GetMethod("Recommended", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null);
         Check(Descendants(host).OfType<CheckBox>().Any(c => Convert.ToString(c.Tag) == "automatic-mode" && c.IsChecked == false), "manual recommended override switches out of automatic mode");
@@ -302,12 +308,12 @@ internal static class Tests
     private static void CheckFits(Window window, StackPanel host, string description)
     {
         var scroll = (ScrollViewer)window.FindName("PageScroll");
-        Check(scroll.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled, description + " has no scrolling");
+        Check(scroll.VerticalScrollBarVisibility == ScrollBarVisibility.Auto && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled, description + " supports vertical scrolling for larger controls");
         var last = host.Children.OfType<FrameworkElement>().Last();
         Point bottom = last.TranslatePoint(new Point(0, last.ActualHeight), scroll);
-        Check(bottom.Y <= scroll.ActualHeight - scroll.Padding.Bottom + 1, description + " fits without clipping the final row");
+        Check(bottom.Y <= scroll.ExtentHeight + scroll.Padding.Top + 1, description + " keeps the final row reachable in the scroll extent");
         var grid = Descendants(host).OfType<System.Windows.Controls.Primitives.UniformGrid>().FirstOrDefault(p => Convert.ToString(p.Tag) == "all-tweaks");
-        if (grid != null) Check(Descendants(grid).OfType<CheckBox>().All(c => c.TranslatePoint(new Point(0, c.ActualHeight), scroll).Y <= scroll.ActualHeight - scroll.Padding.Bottom + 1), description + " keeps all 58 settings inside the viewport");
+        if (grid != null) Check(Descendants(grid).OfType<CheckBox>().All(c => FitsWithin(c, grid) && c.ActualHeight >= 20), description + " keeps all larger selection targets reachable without overlap");
     }
     private static void Render(Window window, string name, int width = 1280, int height = 880)
     {

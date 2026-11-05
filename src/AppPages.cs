@@ -15,6 +15,7 @@ namespace LawmurfTweaks
     {
         private Window gamesDialog;
         private int gamesDialogPage;
+        private string tweakSearch = "", tweakCategory = "All";
         private ComboBox ModePicker(string selected, bool enabled, Action<string> change)
         {
             var picker = new ComboBox { Width = 196, VerticalAlignment = VerticalAlignment.Center, IsEnabled = enabled, Tag = "boost-mode", ItemsSource = BoostModes.All, SelectedItem = BoostModes.Get(selected), ToolTip = BoostModes.Get(selected).Description };
@@ -27,7 +28,7 @@ namespace LawmurfTweaks
 
         private void BoosterPage()
         {
-            CompactHeading("Game booster", "Automatic game profiles. All " + TweakCatalog.Options.Count + " options fit here; hover a setting for details.");
+            CompactHeading("Game booster", "RAM & PC optimisation · " + TweakCatalog.Options.Count + " controls · hover a setting for details.");
             var automatic = new CheckBox { Content = T("Choose tweaks automatically", 12, Text, true), IsChecked = data.AutomaticGameProfiles, IsEnabled = !busy, Tag = "automatic-mode", Margin = new Thickness(0) };
             automatic.Click += (s, e) => SetAutomaticMode(automatic.IsChecked == true);
             var restore = B(busy ? "Working…" : "Restore", RequestRestore); restore.IsEnabled = !busy && boost.Active; restore.Padding = new Thickness(15, 8, 15, 8);
@@ -42,11 +43,28 @@ namespace LawmurfTweaks
             var reasonText = T(reason, 10, Muted); reasonText.MaxHeight = 29; reasonText.TextTrimming = TextTrimming.CharacterEllipsis; reasonText.ToolTip = reason;
             var gameLabel = Label("currentGame", gameName, 17, null, true); gameLabel.TextWrapping = TextWrapping.NoWrap; gameLabel.TextTrimming = TextTrimming.CharacterEllipsis; gameLabel.ToolTip = gameName;
             host.Children.Add(Card(Stack(Columns(new[] { 1.5, 1.0 }, gameLabel, T(profileName, 12, Accent, true)), Gap(7), reasonText), 12)); host.Children.Add(Gap(8));
+            host.Children.Add(Label("sessionImpact", SessionImpact(), 10, Muted)); host.Children.Add(Gap(7));
             host.Children.Add(Columns(new[] { 1.0, 1.0 }, T(data.AutomaticGameProfiles ? "Chosen by the game profile" : "Choose your settings", 12, null, true), Label("selectedTweaks", SelectionSummary(), 10, Muted)));
             host.Children.Add(Gap(5));
-            int tweakRows = (TweakCatalog.Options.Count + 3) / 4;
-            var allTweaks = new UniformGrid { Columns = 4, Rows = tweakRows, Height = tweakRows * 20, Tag = "all-tweaks" };
-            foreach (var definition in TweakCatalog.Options) allTweaks.Children.Add(TweakControl(definition));
+            var search = new TextBox { Text = tweakSearch, MaxLength = 100, Width = 260, Padding = new Thickness(8), Foreground = Text, Background = Brush("#111111"), BorderBrush = Brush("#555555"), Tag = "tweak-search", ToolTip = "Search tweak names, details or executable names" };
+            System.Windows.Automation.AutomationProperties.SetName(search, "Search tweaks");
+            var searchHost = new Grid { Width = 260 }; searchHost.Children.Add(search);
+            var hint = T("Search tweaks…", 11, Muted); hint.Margin = new Thickness(10, 0, 0, 0); hint.VerticalAlignment = VerticalAlignment.Center; hint.IsHitTestVisible = false; hint.Visibility = String.IsNullOrEmpty(tweakSearch) ? Visibility.Visible : Visibility.Collapsed; searchHost.Children.Add(hint);
+            var category = new ComboBox { ItemsSource = new[] { "All", "Game", "Apps", "Services", "Selected" }, SelectedItem = tweakCategory, Width = 140, Tag = "tweak-category" };
+            System.Windows.Automation.AutomationProperties.SetName(category, "Filter tweaks");
+            var shown = T("", 10, Muted); shown.VerticalAlignment = VerticalAlignment.Center;
+            var keep = SmallButton("Keep apps running", ShowKeepApps); keep.Tag = "keep-apps";
+            host.Children.Add(Row(searchHost, Inset(category, 10), Inset(shown, 12, 12), keep)); host.Children.Add(Gap(8));
+            var allTweaks = new UniformGrid { Columns = 4, Tag = "all-tweaks" };
+            Action filter = () => {
+                var definitions = AutomaticPolicy.Filter(tweakSearch, tweakCategory, DisplayedPreferences()); allTweaks.Children.Clear();
+                allTweaks.Rows = Math.Max(1, (definitions.Count + 3) / 4); allTweaks.Height = allTweaks.Rows * 30;
+                foreach (var definition in definitions) allTweaks.Children.Add(TweakControl(definition));
+                shown.Text = definitions.Count + " shown";
+            };
+            search.TextChanged += (s, e) => { tweakSearch = search.Text; hint.Visibility = String.IsNullOrEmpty(tweakSearch) ? Visibility.Visible : Visibility.Collapsed; filter(); };
+            category.SelectionChanged += (s, e) => { tweakCategory = Convert.ToString(category.SelectedItem); filter(); };
+            filter();
             host.Children.Add(allTweaks); host.Children.Add(Gap(8));
 
             var recommended = B("Manual recommended", Recommended); recommended.IsEnabled = !busy && !boost.Active; recommended.Padding = new Thickness(11, 8, 11, 8);
@@ -60,6 +78,10 @@ namespace LawmurfTweaks
                 var admin = B("Administrator", RestartElevated); admin.Padding = new Thickness(11, 8, 11, 8); admin.IsEnabled = !busy; buttons.Children.Add(Inset(admin, 7));
             }
             host.Children.Add(buttons); host.Children.Add(Gap(9));
+            var performance = SmallButton("Performance & FPS", ShowPerformance); performance.Tag = "performance";
+            var performanceLabel = Label("performanceStatus", performanceStatus, 10, Muted); performanceLabel.TextWrapping = TextWrapping.NoWrap;
+            performanceLabel.TextTrimming = TextTrimming.CharacterEllipsis; performanceLabel.MaxWidth = 640; performanceLabel.VerticalAlignment = VerticalAlignment.Center;
+            host.Children.Add(Row(performance, Inset(performanceLabel, 12))); host.Children.Add(Gap(9));
             host.Children.Add(Label("detected", "Detecting games automatically…", 10, Muted));
             host.Children.Add(Gap(4)); host.Children.Add(T("Ctrl + Alt + F11  Boost     ·     Ctrl + Alt + F12  Restore     ·     Profile choices are rules, not measured FPS gains.", 9, Muted));
         }
@@ -72,19 +94,19 @@ namespace LawmurfTweaks
         }
         private UIElement TweakControl(TweakDefinition definition)
         {
-            var title = T(definition.Title, 9.5, Text, false); title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
+            var title = T(definition.Title, 11, Text, false); title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
             bool editable = !data.AutomaticGameProfiles && !boost.Active && !busy;
             string detail = definition.Title + "\n" + definition.Description;
             bool available = true;
             if (!String.IsNullOrEmpty(definition.ServiceName)) { string state = WindowsTweaks.GetServiceAvailability(definition.ServiceName); available = state == "Available"; if (!available) detail = state + "\n" + detail; }
-            var check = new CheckBox { Content = title, IsChecked = definition.Read(DisplayedPreferences()), Tag = definition.Id, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
+            var check = new CheckBox { Content = title, IsChecked = definition.Read(DisplayedPreferences()), Tag = definition.Id, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
                 IsEnabled = !busy && (data.AutomaticGameProfiles || (!boost.Active && available)), IsHitTestVisible = editable && available, Focusable = editable && available, ToolTip = detail };
             check.Click += (s, e) => {
                 if (definition.Irreversible && check.IsChecked == true && !Confirm("Clearing the clipboard discards its current contents at each boost. Enable this option?", "Clear clipboard")) check.IsChecked = false;
                 definition.Write(data.Preferences, check.IsChecked == true); Save(); Set("selectedTweaks", SelectionSummary());
             };
             // The outer tooltip remains accessible while automatic checkboxes are read-only.
-            return new Border { Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 0, 5, 2), Background = Brush("#111111"), BorderBrush = Brush("#333333"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(0), Child = check, ToolTip = detail };
+            return new Border { Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 5, 3), Background = Brush("#111111"), BorderBrush = Brush("#333333"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(0), Child = check, ToolTip = detail };
         }
         private void Recommended()
         {
@@ -147,19 +169,20 @@ namespace LawmurfTweaks
         private void ShowGames()
         {
             if (gamesDialog != null) { gamesDialog.Activate(); return; }
-            gamesDialog = NewDialog("Games — optional detection setup"); gamesDialog.Closed += (s, e) => gamesDialog = null;
+            gamesDialog = NewDialog("Games — detection and automatic modes", 900, 650); gamesDialog.Closed += (s, e) => gamesDialog = null;
             RefreshGamesDialog(); gamesDialog.ShowDialog();
         }
+        private bool CanEditGameLibrary { get { return !busy && !boost.Active && !closing && !exiting && !exitRequested; } }
         private void RefreshGamesDialog()
         {
             if (gamesDialog == null) return;
-            var panel = Stack(T("Games", 19, null, true), Gap(5), T("Supported games are detected automatically. Add an executable for other games, or correct a detected path.", 11, Muted), Gap(12));
+            var panel = Stack(T("Games", 19, null, true), Gap(5), T("Add or correct gameplay executables. Choose a mode per game, or use the default mode from Booster.", 11, Muted), Gap(12));
             var add = SmallButton("Add .exe", AddGame); var discover = SmallButton("Find installed games", DiscoverGames); add.IsEnabled = discover.IsEnabled = !busy && !boost.Active;
             panel.Children.Add(Row(add, Inset(discover, 8))); panel.Children.Add(Gap(12));
             if (!data.AutomaticGameProfiles)
             {
                 var auto = new CheckBox { Content = T("Auto-boost my manual selections", 11), IsChecked = data.Preferences.AutoBoost, IsEnabled = !busy && !boost.Active };
-                auto.Click += (s, e) => { data.Preferences.AutoBoost = auto.IsChecked == true; Save(); }; panel.Children.Add(auto); panel.Children.Add(Gap(5));
+                auto.Click += (s, e) => { if (!CanEditGameLibrary) { auto.IsChecked = data.Preferences.AutoBoost; return; } data.Preferences.AutoBoost = auto.IsChecked == true; Save(); }; panel.Children.Add(auto); panel.Children.Add(Gap(5));
             }
             var ordered = data.Games.OrderBy(g => g.Name).ToList(); int pages = Math.Max(1, (ordered.Count + 4) / 5); gamesDialogPage = Math.Max(0, Math.Min(gamesDialogPage, pages - 1));
             if (ordered.Count == 0) panel.Children.Add(T("No extra executables tracked yet. Automatic recognised-game detection remains available.", 12, Muted));
@@ -168,9 +191,17 @@ namespace LawmurfTweaks
                 var captured = game;
                 var choose = new RadioButton { Content = OneLine(game.Name, 11, Text), GroupName = "BoostTarget", IsChecked = selectedGameId == game.Id, Foreground = Text, IsEnabled = !busy && !boost.Active };
                 choose.Checked += (s, e) => { selectedGameId = captured.Id; RefreshGamesDialog(); };
-                var set = SmallButton("Set .exe", () => { var dialog = new OpenFileDialog { Filter = "Executable (*.exe)|*.exe", CheckFileExists = true }; if (dialog.ShowDialog(gamesDialog) == true) { captured.Executable = dialog.FileName; Save(); RefreshGamesDialog(); } });
-                var remove = SmallButton("Remove", () => { data.Games.Remove(captured); Save(); RefreshGamesDialog(); }); set.IsEnabled = remove.IsEnabled = !busy && !boost.Active;
-                panel.Children.Add(Columns(new[] { 3.0, 1.25 }, Stack(choose, Gap(3), OneLine(String.IsNullOrEmpty(game.Executable) ? "Choose a gameplay .exe" : game.Executable, 9, Muted)), Row(set, Inset(remove, 6)))); panel.Children.Add(Gap(11));
+                var set = SmallButton("Set .exe", () => {
+                    if (!CanEditGameLibrary) return;
+                    var dialog = new OpenFileDialog { Filter = "Executable (*.exe)|*.exe", CheckFileExists = true };
+                    if (dialog.ShowDialog(gamesDialog) == true && CanEditGameLibrary) { string previousPath = captured.Executable; captured.Executable = dialog.FileName; try { Save(); } catch { captured.Executable = previousPath; throw; } RefreshGamesDialog(); }
+                }); set.Tag = "game-set-exe-" + game.Id;
+                var remove = SmallButton("Remove", () => {
+                    if (!CanEditGameLibrary) return;
+                    int index = data.Games.IndexOf(captured); if (index < 0) return;
+                    data.Games.RemoveAt(index); try { Save(); } catch { data.Games.Insert(index, captured); throw; } RefreshGamesDialog();
+                }); remove.Tag = "game-remove-" + game.Id; set.IsEnabled = remove.IsEnabled = CanEditGameLibrary;
+                panel.Children.Add(Columns(new[] { 3.0, 3.1 }, Stack(choose, Gap(3), OneLine(String.IsNullOrEmpty(game.Executable) ? "Choose a gameplay .exe" : game.Executable, 9, Muted)), Row(GameModeOverridePicker(captured), Inset(set, 8), Inset(remove, 6)))); panel.Children.Add(Gap(18));
             }
             panel.Children.Add(Gap(6));
             var previous = SmallButton("← Previous", () => { gamesDialogPage--; RefreshGamesDialog(); }); previous.IsEnabled = gamesDialogPage > 0;
@@ -184,7 +215,7 @@ namespace LawmurfTweaks
             var dialog = NewDialog("Other apps — manual selection", 730, 460); int pageNumber = 0; Action render = null;
             render = () => {
                 var apps = WindowsSystem.GetApps().Where(a => !TweakCatalog.IsKnownApp(a.Name)).ToList(); int pages = Math.Max(1, (apps.Count + 6) / 7); pageNumber = Math.Max(0, Math.Min(pageNumber, pages - 1));
-                var panel = Stack(T("Other open apps", 19, null, true), Gap(7), T(data.AutomaticGameProfiles ? "Automatic profiles leave background apps running. Switch to manual mode to choose app pauses." : "Selected apps pause during boosts and resume on restore. Leave chat, music and downloads running if you use them.", 11, Muted), Gap(13));
+                var panel = Stack(T("Other open apps", 19, null, true), Gap(7), T(data.AutomaticGameProfiles ? "Automatic modes manage known optional apps. Use Keep apps running for exceptions, or switch to manual mode to pause additional apps." : "Selected apps pause during boosts and resume on restore. Leave chat, music and downloads running if you use them.", 11, Muted), Gap(13));
                 if (apps.Count == 0) panel.Children.Add(T("No additional eligible apps are accessible in this session.", 12, Muted));
                 foreach (var app in apps.Skip(pageNumber * 7).Take(7))
                 {
@@ -221,13 +252,14 @@ namespace LawmurfTweaks
                 Save(); SetStatus(added + " extra game(s) added. Confirm their gameplay executables.");
             }
             catch (Exception error) { Error(error); }
-            finally { busy = false; RefreshGamesDialog(); if (page == "Booster") Navigate(page); if (exitRequested) ExitApplication(); }
+            finally { busy = false; RefreshGamesDialog(); if (page == "Booster") Navigate(page); if (exitRequested) ExitApplication(); else if (restoreQueued) { restoreQueued = false; RequestRestore(); } }
         }
         private void AddGame()
         {
             if (busy || boost.Active) return;
             var dialog = new OpenFileDialog { Title = "Choose the actual game executable", Filter = "Executable (*.exe)|*.exe", CheckFileExists = true };
             if (dialog.ShowDialog(gamesDialog ?? Window) != true) return;
+            if (!CanEditGameLibrary) return;
             if (!data.Games.Any(g => String.Equals(g.Executable, dialog.FileName, StringComparison.OrdinalIgnoreCase))) data.Games.Add(new Game { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileNameWithoutExtension(dialog.FileName), Executable = dialog.FileName, Platform = "Manual" });
             Save(); RefreshGamesDialog(); Navigate("Booster");
         }

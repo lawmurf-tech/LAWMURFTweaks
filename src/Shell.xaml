@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LAWMURF Tweaks" Width="1160" Height="820" MinWidth="1080" MinHeight="740"
+        Title="LAWMURF Tweaks" Width="1160" Height="900" MinWidth="1080" MinHeight="740"
         Background="#000000" Foreground="#FFFFFF" FontFamily="Segoe UI" FontSize="13"
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
@@ -97,8 +97,8 @@
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
                 <Grid x:Name="Root" Background="Transparent">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border x:Name="Box" Width="14" Height="14" VerticalAlignment="Center" Background="#000000" BorderBrush="#777777" BorderThickness="1" CornerRadius="0">
-                        <Path x:Name="Tick" Data="M 2,6 L 5,9 L 10,3" Stroke="#000000" StrokeThickness="2" StrokeStartLineCap="Square" StrokeEndLineCap="Square" Visibility="Collapsed"/>
+                    <Border x:Name="Box" Width="18" Height="18" VerticalAlignment="Center" Background="#000000" BorderBrush="#777777" BorderThickness="1" CornerRadius="0">
+                        <Path x:Name="Tick" Data="M 3,8 L 6,11 L 13,4" Stroke="#000000" StrokeThickness="2" StrokeStartLineCap="Square" StrokeEndLineCap="Square" Visibility="Collapsed"/>
                     </Border>
                     <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
                 </Grid>
@@ -117,7 +117,7 @@
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
                 <Grid x:Name="Root" Background="Transparent">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <Border x:Name="Ring" Width="14" Height="14" CornerRadius="0" VerticalAlignment="Center" Background="#000000" BorderBrush="#777777" BorderThickness="1">
+                    <Border x:Name="Ring" Width="18" Height="18" CornerRadius="0" VerticalAlignment="Center" Background="#000000" BorderBrush="#777777" BorderThickness="1">
                         <Rectangle x:Name="Dot" Fill="#FFFFFF" Margin="3" Visibility="Collapsed"/>
                     </Border>
                     <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
@@ -167,7 +167,7 @@
                     <Button x:Name="HideToTrayButton" Style="{StaticResource Nav}" Content="Run in background" ToolTip="Keep game detection running in the notification area"/>
                     <Button x:Name="DataFolderButton" Style="{StaticResource Nav}" Content="App data" ToolTip="Open your settings, recovery records and activity log"/>
                     <Button x:Name="ExitButton" Style="{StaticResource Nav}" Content="Exit app" ToolTip="Restore booster changes and exit"/>
-                    <TextBlock Text="v1.8.0" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
+                    <TextBlock Text="v1.9.5" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -176,13 +176,14 @@
             <Border BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="26,0">
                 <Grid>
                     <TextBlock x:Name="Breadcrumb" Text="LAWMURF  /  BOOSTER" FontSize="10" Foreground="#AAAAAA" VerticalAlignment="Center"/>
+                    <Button x:Name="RecordingButton" Content="Start recording" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="190,0,0,0" Padding="12,7" FontSize="11" ToolTip="Record FPS and system RAM, CPU and GPU readings. Saves whether tweaks were on."/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <TextBlock x:Name="BackgroundLabel" Text="Setup required" FontSize="10" Foreground="#AAAAAA" VerticalAlignment="Center" Margin="0,0,15,0"/>
                         <Border BorderBrush="#444444" BorderThickness="1" Background="#111111" CornerRadius="0" Padding="11,6"><TextBlock x:Name="PowerLabel" Text="Detecting power plan" Foreground="#FFFFFF" FontSize="10"/></Border>
                     </StackPanel>
                 </Grid>
             </Border>
-            <ScrollViewer x:Name="PageScroll" Grid.Row="1" Padding="22,14,22,14" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False"><StackPanel x:Name="PageHost"/></ScrollViewer>
+            <ScrollViewer x:Name="PageScroll" Grid.Row="1" Padding="22,14,22,14" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False"><StackPanel x:Name="PageHost"/></ScrollViewer>
             <Border Grid.Row="2" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="26,0">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="StatusLabel" Text="Ready." Foreground="#AAAAAA" FontSize="10" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,16,0"/><TextBlock x:Name="TimeLabel" Grid.Column="1" Foreground="#777777" FontSize="9" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid>
             </Border>

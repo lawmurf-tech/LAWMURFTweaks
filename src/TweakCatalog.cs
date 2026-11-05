@@ -23,6 +23,7 @@ namespace LawmurfTweaks
     public static class TweakCatalog
     {
         public static readonly List<TweakDefinition> Options = Create();
+        private static readonly Lazy<HashSet<string>> KnownProcessNames = new Lazy<HashSet<string>>(() => new HashSet<string>(Options.Where(t => t.ProcessNames != null).SelectMany(t => t.ProcessNames), StringComparer.OrdinalIgnoreCase));
         public static Preferences ApplyRecommended(Preferences previous)
         {
             var result = new Preferences { AutoBoost = previous.AutoBoost };
@@ -30,7 +31,7 @@ namespace LawmurfTweaks
             return result;
         }
         public static bool IsKnownApp(string processName)
-        { return Options.Any(t => t.ProcessName != null && (String.Equals(t.ProcessName, processName, StringComparison.OrdinalIgnoreCase) || (t.ProcessNames != null && t.ProcessNames.Contains(processName, StringComparer.OrdinalIgnoreCase)))); }
+        { return !String.IsNullOrEmpty(processName) && KnownProcessNames.Value.Contains(processName); }
         private static List<TweakDefinition> Create()
         {
             var list = new List<TweakDefinition>();
@@ -44,11 +45,14 @@ namespace LawmurfTweaks
             list.Add(Game("updates", "Pause automatic updates", "Temporarily stop idle Windows Update. Administrator required; detected servicing and pending restarts are skipped.", p => p.PauseUpdates, (p, v) => p.PauseUpdates = v));
             list.Add(Game("explorer", "Pause Windows Explorer", "Suspend the desktop shell and taskbar until restore. Requires the Ctrl+Alt+F12 restore shortcut.", p => p.SuspendExplorer, (p, v) => p.SuspendExplorer = v));
             list.Add(Game("game-desktop", "Use Game Desktop", "Launch a selected direct .exe on a separate desktop using Boost & launch. A return control window stays available. Some games require their normal launcher.", p => p.GameDesktop, (p, v) => p.GameDesktop = v));
-            list.Add(Game("ram", "Clean background-app RAM", "Trim working sets of selected background apps once. Pages reload when needed and may cause later stutter.", p => p.TrimWorkingSets, (p, v) => p.TrimWorkingSets = v));
+            list.Add(Game("ram", "Clean background-app RAM", "Trim eligible selected apps once and report measured working-set reduction. Automatic modes require at least 80% RAM use and successfully paused apps. Pages reload later; this can cause stutter.", p => p.TrimWorkingSets, (p, v) => p.TrimWorkingSets = v));
             list.Add(Game("sticky", "Block Sticky Keys shortcut", "Prevent the five-Shift activation prompt while a tracked game is focused. Enabled accessibility features are preserved. Restores on focus loss or session end.", p => p.DisableStickyKeys, (p, v) => p.DisableStickyKeys = v, true));
             list.Add(Game("filter", "Block Filter Keys shortcut", "Prevent the held-right-Shift activation prompt while a tracked game is focused. Does not turn off Filter Keys if you use it. Restores on focus loss or session end.", p => p.DisableFilterShortcut, (p, v) => p.DisableFilterShortcut = v, true));
             list.Add(Game("toggle", "Block Toggle Keys shortcut", "Prevent the held-Num-Lock activation prompt while a tracked game is focused. Does not turn off Toggle Keys if you use it. Restores on focus loss or session end.", p => p.DisableToggleShortcut, (p, v) => p.DisableToggleShortcut = v, true));
             list.Add(Game("mouse-acceleration", "Disable pointer acceleration", "Optional aiming preference, not an FPS boost. Temporarily disable Windows mouse acceleration while a tracked game is focused; keep pointer speed unchanged. Games using raw input bypass this setting. Restores afterwards.", p => p.DisableMouseAcceleration, (p, v) => p.DisableMouseAcceleration = v));
+            list.Add(Game("background-cpu", "Lower background CPU priority", "Keep eligible work/browser apps running at Below normal CPU priority while they are unfocused. Existing lower priorities stay lower. Foreground/game/protected apps are excluded; original values restore on focus or session end. Manual selection uses the reviewed work/browser target list.", p => p.LowerBackgroundCpuPriority, (p, v) => { p.LowerBackgroundCpuPriority = v; EnsureResourceTargets(p, v); }));
+            list.Add(Game("background-memory", "Lower background memory priority", "Give unused pages of eligible unfocused work/browser apps low memory priority so Windows can prefer game pages under pressure. Does not empty working sets or allocate RAM. Original priority restores on focus or session end.", p => p.LowerBackgroundMemoryPriority, (p, v) => { p.LowerBackgroundMemoryPriority = v; EnsureResourceTargets(p, v); }));
+            list.Add(Game("background-eco", "Background app EcoQoS", "Request energy-efficient scheduling for eligible unfocused work/browser apps. They remain running but background work can take longer. Windows 11 uses EcoQoS; support depends on Windows. Preserves unrelated flags and restores on focus or session end.", p => p.BackgroundEcoQos, (p, v) => { p.BackgroundEcoQos = v; EnsureResourceTargets(p, v); }));
 
             AddApp(list, "chrome", "Google Chrome", "Browser tabs, audio and background work pause.");
             AddApp(list, "msedge", "Microsoft Edge", "Browser tabs, audio and background work pause; shared WebView processes are excluded.");
@@ -87,6 +91,18 @@ namespace LawmurfTweaks
             AddApp(list, "GoogleDriveFS", "Google Drive", "Syncing and streamed Drive files pause. Leave unchecked if your game or active work uses Drive files. Selected only by modes that pause this app, or by manual choice.");
             AddApp(list, "nextcloud", "Nextcloud", "File syncing and desktop notifications pause. Active uploads and downloads wait until restore. Selected only by modes that pause this app, or by manual choice.");
             AddApp(list, "qbittorrent", "qBittorrent", "Downloads and seeding pause; network connections may time out and reconnect after restore. Selected only by modes that pause this app, or by manual choice.");
+            AddApp(list, "vivaldi", "Vivaldi", "Browser tabs, audio, downloads and background tasks pause until restore.");
+            AddApp(list, "waterfox", "Waterfox", "Browser tabs, audio and background tasks pause until restore.");
+            AddApp(list, "notepad++", "Notepad++", "Editing, file monitoring and plugins pause. Unsaved buffers stay in the suspended process.");
+            AddApp(list, "sublime_text", "Sublime Text", "Editing, indexing and plugins pause. Separately named plugin/build helpers may continue.");
+            AddApp(list, "idea64", "IntelliJ IDEA", "The IDE and its in-process indexing pause. Separate build, terminal and Java processes are not targeted.");
+            AddApp(list, "pycharm64", "PyCharm", "The IDE and its in-process indexing pause. Separate Python, terminal and build processes are not targeted.");
+            AddApp(list, "webstorm64", "WebStorm", "The IDE and its in-process indexing pause. Separate Node, terminal and build processes are not targeted.");
+            AddApp(list, "rider64", "JetBrains Rider", "The IDE pauses. Separately named Rider backend, compiler and debugger processes are not targeted.");
+            AddApp(list, "studio64", "Android Studio", "The IDE pauses. Android emulators, Gradle, Java and device connections are not targeted.");
+            AddApp(list, "GitHubDesktop", "GitHub Desktop", "Repository viewing, refreshes and desktop UI pause. Separately named Git operations may continue.");
+            AddApp(list, "Everything", "Everything search", "The current-session search app and its indexing pause. Separate service/session processes are excluded; search resumes after restore.");
+            AddApp(list, "MEGAsync", "MEGA Desktop", "Cloud syncing, uploads and downloads pause. Leave excluded if your game uses synced files.");
             var impacts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
                 { "WSearch", "File and email indexing pause; searches may be slower or incomplete." },
                 { "PcaSvc", "Compatibility monitoring and warnings pause. Leave unchecked for older games that need compatibility assistance." },
@@ -107,11 +123,16 @@ namespace LawmurfTweaks
         }
         private static TweakDefinition Game(string id, string title, string note, Func<Preferences, bool> read, Action<Preferences, bool> write, bool recommended = false)
         { return new TweakDefinition { Id = id, Title = title, Description = note, Category = "Game", GetValue = read, SetValue = write, Recommended = recommended }; }
+        private static void EnsureResourceTargets(Preferences preferences, bool enabled)
+        {
+            if (!enabled || preferences.BackgroundResourceApps.Count != 0) return;
+            preferences.BackgroundResourceApps.AddRange(BoostModes.ResourceTargets(BoostModes.Performance).SelectMany(o => o.ProcessNames).Distinct(StringComparer.OrdinalIgnoreCase));
+        }
         private static void AddApp(List<TweakDefinition> list, string name, string title, string note, params string[] aliases)
         {
             var names = new[] { name }.Concat(aliases).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             list.Add(new TweakDefinition { Id = "app-" + name.ToLowerInvariant(), Title = "Pause " + title, Category = "Apps", ProcessName = name, ProcessNames = names,
-                Description = note + " Only matching accessible processes running when you boost are suspended. Restored afterwards.",
+                Description = note + " Exact accessible process names only; foreground/game/protected families are preserved. Automatic modes also track later-started targets. Restored afterwards.",
                 GetValue = p => p.SuspendApps && names.Any(n => p.BackgroundApps.Contains(n, StringComparer.OrdinalIgnoreCase)),
                 SetValue = (p, value) => { p.BackgroundApps.RemoveAll(n => names.Contains(n, StringComparer.OrdinalIgnoreCase)); if (value) { p.SuspendApps = true; p.BackgroundApps.AddRange(names); } else if (p.BackgroundApps.Count == 0) p.SuspendApps = false; } });
         }

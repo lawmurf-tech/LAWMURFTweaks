@@ -39,7 +39,10 @@ namespace LawmurfTweaks
             }
         }
         public ProfileTransitionResult Restore() { lock (gate) return RestoreCore(); }
-        public void Include(IEnumerable<int> pids) { lock (gate) if (service.Active) service.IncludeGames(pids, service.Journal.Options != null && service.Journal.Options.PrioritiseGame); }
+        public void Include(IEnumerable<int> pids) { lock (gate) if (service.Active && !RestorePending) service.IncludeGames(pids, service.Journal.Options != null && service.Journal.Options.PrioritiseGame); }
+        public void ReconcileResources(IEnumerable<int> pids) { lock (gate) if (service.Active && !RestorePending) service.ReconcileResources(pids); }
+        public T ReadJournal<T>(Func<BoostJournal, T> read)
+        { if (read == null) throw new ArgumentNullException("read"); lock (gate) return read(service.Journal); }
         public void SetGameForeground(bool foreground) { SetGameForeground(() => foreground); }
         public void SetGameForeground(Func<bool> foreground)
         {

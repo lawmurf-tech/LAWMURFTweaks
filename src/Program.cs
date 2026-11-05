@@ -17,6 +17,7 @@ namespace LawmurfTweaks
             string directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Data");
             try
             {
+                if (args.Length > 0 && args[0] == "--recording-worker") return ElevatedFrameRecorder.RunWorker(args);
                 directory = AppRuntime.ResolveDataDirectory(args);
                 if (args.Contains("--shutdown")) return AppInstanceChannel.SignalExisting(directory, true) < 0 ? 2 : 0;
                 if (args.Length >= 3 && args[0] == "--watchdog") return Watchdog(Int32.Parse(args[1]), Int64.Parse(args[2]), new Storage(directory));

@@ -41,7 +41,7 @@ namespace LawmurfTweaks
         private InputGuard input;
         private Game activeGame;
         private GameProfileDecision profileDecision = GameProfiles.Decide(null);
-        private bool detecting, focusUpdating, focusQueued;
+        private bool detecting, focusUpdating, focusQueued, resourceFocusQueued;
         private volatile bool keyGuardRequested;
         private string page = "Booster";
         private bool busy, rigLoading, hadGame, restoreQueued, closing;
@@ -59,6 +59,11 @@ namespace LawmurfTweaks
             store = storage; data = store.Read("settings.json", () => new AppData());
             if (data == null || data.Preferences == null || data.Games == null) throw new InvalidDataException("The settings file is incomplete; the original file has been preserved.");
             if (data.Desktop == null) data.Desktop = new AppDesktopPreferences(); data.Desktop.Normalize();
+            if (data.Performance == null) data.Performance = new PerformancePreferences(); data.Performance.Normalize();
+            if (data.KeepApps == null) data.KeepApps = new List<string>();
+            try { performanceHistory = new PerformanceHistory(store); }
+            catch (Exception error) { store.Log("FPS history unavailable; original file preserved: " + error.Message); }
+            if (!String.IsNullOrWhiteSpace(data.Performance.LastSummary)) performanceStatus = data.Performance.LastSummary.Split('\n').Skip(1).FirstOrDefault() ?? performanceStatus;
             data.BoostMode = BoostModes.Normalize(data.BoostMode);
             data.Preferences.Normalize();
             boost = new BoostService(store, new WindowsSystem(), new WindowsTweaks(() => GameDetector.IsGameForeground(gamePids)));
@@ -78,13 +83,14 @@ namespace LawmurfTweaks
             WireDesktopButton("SettingsButton", ShowAppSettings);
             WireDesktopButton("HideToTrayButton", HideToTray);
             WireDesktopButton("ExitButton", ExitApplication);
+            WireDesktopButton("RecordingButton", ToggleRecording);
             Window.SourceInitialized += (s, e) => {
                 IntPtr hwnd = new WindowInteropHelper(Window).Handle;
                 try { int dark = 1; DwmSetWindowAttribute(hwnd, 20, ref dark, 4); int square = 1; DwmSetWindowAttribute(hwnd, 33, ref square, 4); } catch { }
                 if (inspectionOnly) return;
                 input = new InputGuard(hwnd); input.BoostRequested += () => { if (!boost.Active) BeginBoost(false); };
                 input.RestoreRequested += () => RequestRestore();
-                input.ForegroundChanged += RefreshInputFocus;
+                input.ForegroundChanged += () => { resourceFocusQueued = true; RefreshInputFocus(); };
                 if (!input.RestoreShortcutAvailable) SetStatus("Ctrl+Alt+F12 is already in use. Explorer suspension is disabled until the restore shortcut is available.");
             };
             Window.Closing += OnClosing;
@@ -141,13 +147,14 @@ namespace LawmurfTweaks
         private void ApplyDesktopSettings()
         {
             data.Desktop.Normalize();
+            if (!data.Desktop.ShowPopups) notifications.Close();
             if (inspectionOnly) return;
             AppRuntime.ConfigureStartup(data.Desktop, Assembly.GetExecutingAssembly().Location, store.DirectoryPath);
             if (data.SetupCompleted && data.Desktop.RunInBackground)
             {
                 if (tray == null)
                 {
-                    try { tray = new TrayHost(Window.Dispatcher, ShowWindow, () => BeginBoost(false), RequestRestore, () => { ShowWindow(); ShowAppSettings(); }, ExitApplication); }
+                    try { tray = new TrayHost(Window.Dispatcher, ShowWindow, () => BeginBoost(false), RequestRestore, () => { ShowWindow(); ShowAppSettings(); }, ExitApplication, ToggleRecording); }
                     catch (Exception error) { store.Log("Notification-area icon unavailable: " + error.Message); SetStatus("Tray icon could not start. The app will stay in its window."); }
                 }
             }
@@ -171,7 +178,7 @@ namespace LawmurfTweaks
         }
         private void RefreshTray()
         {
-            if (tray != null) tray.Update(boost.Active, busy || exiting || exitRequested, activeGame != null, data.AutomaticGameProfiles, sessions.RestorePending);
+            if (tray != null) tray.Update(boost.Active, busy || exiting || exitRequested || performanceFinishing || recordingStarting, activeGame != null, data.AutomaticGameProfiles, sessions.RestorePending, performanceInstance != null, performanceHistory != null);
             var label = Window.FindName("BackgroundLabel") as TextBlock;
             if (label != null) label.Text = !data.SetupCompleted ? "Setup required" : tray != null && data.Desktop.RunInBackground ? "Tray ready" : "Window mode";
             var hide = Window.FindName("HideToTrayButton") as Button;
@@ -239,11 +246,13 @@ namespace LawmurfTweaks
             if (options.SuspendExplorer && (input == null || !input.RestoreShortcutAvailable)) { SetStatus("Explorer suspension needs the Ctrl+Alt+F12 restore shortcut."); return; }
             if (launch && options.GameDesktop && gamePids.Count > 0) { SetStatus("Close the running game before launching it on Game Desktop."); return; }
             busy = true; selection.Invalidate(); Navigate(page); SetStatus("Applying manual booster options…");
+            BoostStarting(options);
             try
             {
                 if (launch && !options.GameDesktop) GameLibrary.Launch(target);
                 var result = await Task.Run(() => sessions.StartManual(options, gamePids, StartWatchdog));
                 keyGuardRequested = result.Started;
+                if (result.Started) BoostStarted();
                 if (result.Started && options.ClearClipboard) { try { Clipboard.Clear(); store.Log("Clear clipboard: contents discarded."); } catch (Exception error) { store.Log("Clear clipboard skipped: " + error.Message); } }
                 UpdateKeyGuard(); if (result.Started && launch && options.GameDesktop) StartDesktopHost(target);
                 SetStatus(String.Join(" ", result.Messages));
@@ -254,21 +263,24 @@ namespace LawmurfTweaks
         private async Task ApplyAutomatic(RunningGame game)
         {
             if (inspectionOnly || busy || closing || exiting || exitRequested || !data.SetupCompleted || !data.ModesConfigured || game == null) return;
-            var decision = GameProfiles.DecideForMode(game.Game, data.BoostMode);
+            var decision = DecideAutomatic(game.Game);
             bool cleanup = false;
             busy = true; selection.Invalidate(); keyGuardRequested = false; UpdateKeyGuard(); Navigate(page);
+            if (boost.Active) MarkRecordingState(true);
+            BoostStarting(decision.Options);
             try
             {
                 var result = await Task.Run(() => sessions.Apply(game.InstanceKey, decision, game.Pids, StartWatchdog));
                 profileDecision = result.RestorePending && sessions.AppliedProfile != null ? sessions.AppliedProfile : decision;
                 keyGuardRequested = !result.RestorePending && boost.Active;
-                if (result.Started) { store.Log("Automatic profile: " + game.Game.Name + " → " + decision.Name + ". " + decision.Reason); SetStatus(game.Game.Name + " · " + decision.Name + " profile selected. Applied/skipped results are in Activity."); }
-                else if (result.RestorePending) { selection.SuppressCurrent(); SetStatus("Previous profile still has pending restoration. New profile was not applied; use Restore or Administrator."); }
+                if (result.Started) { BoostStarted(); store.Log("Automatic profile: " + game.Game.Name + " → " + decision.Name + ". " + decision.Reason); SetStatus(game.Game.Name + " · " + decision.Name + " profile selected. Applied/skipped results are in Activity."); }
+                else if (result.RestorePending) { selection.SuppressCurrent(); SetStatus("Previous profile still has pending restoration. New profile was not applied; use Restore or Administrator."); Notify("Restoration pending", "The previous session needs restoration before the new profile can start. Details are in Activity."); }
                 UpdateKeyGuard();
             }
             catch (Exception error)
             {
                 selection.SuppressCurrent(); keyGuardRequested = false; store.Log("Automatic profile failed: " + error.Message); SetStatus("Automatic profile paused: " + error.Message);
+                Notify("Boost could not finish", error.Message);
                 cleanup = boost.Active;
             }
             finally { busy = false; RefreshInputFocus(); RefreshPower(); Navigate(page); if (exitRequested) ExitApplication(); else if (restoreQueued) { restoreQueued = false; RequestRestore(); } }
@@ -283,8 +295,14 @@ namespace LawmurfTweaks
         private async Task RestoreSession(bool interactive = true)
         {
             if (busy || !boost.Active) return; busy = true; selection.Invalidate(); keyGuardRequested = false; UpdateKeyGuard();
+            MarkRecordingState(true);
             Navigate(page); SetStatus("Restoring recorded booster changes…");
-            try { var result = await Task.Run(() => sessions.Restore()); SetStatus(String.Join(" ", result.Messages)); }
+            try
+            {
+                var result = await Task.Run(() => sessions.Restore()); SetStatus(String.Join(" ", result.Messages));
+                MarkRecordingState(false);
+                if (interactive) Notify(boost.Active ? "Restoration pending" : "PC settings restored", boost.Active ? "Some recorded changes still need restoration. Use Restore to retry; details are in Activity." : "Your recorded power, app and service settings have been restored.");
+            }
             catch (Exception error) { if (interactive) Error(error); else { store.Log("Recovery pending: " + error.Message); SetStatus("Recovery pending: " + error.Message); } }
             finally { busy = false; RefreshPower(); Navigate(page); if (exitRequested) ExitApplication(); }
         }
@@ -301,7 +319,7 @@ namespace LawmurfTweaks
             data.AutomaticGameProfiles = enabled; selection.ClearSuppression(); Save();
             if (boost.Active) await RestoreSession();
             if (closing) return;
-            profileDecision = GameProfiles.DecideForMode(activeGame, data.BoostMode); Navigate(page);
+            profileDecision = DecideAutomatic(activeGame); Navigate(page);
             SetStatus(enabled ? "Automatic game profiles enabled. Waiting for the next game check." : "Manual mode enabled. Your saved manual selections are available.");
             if (enabled) CheckGames();
         }
@@ -312,9 +330,12 @@ namespace LawmurfTweaks
             string previous = data.BoostMode;
             try { data.BoostMode = mode; Save(); }
             catch (Exception error) { data.BoostMode = previous; Navigate(page); Error(error); return; }
+            var currentRule = activeGame == null ? null : data.Games.FirstOrDefault(g => String.Equals(g.Executable, activeGame.Executable, StringComparison.OrdinalIgnoreCase));
+            if (currentRule != null && BoostModes.All.Any(m => m.Id == currentRule.BoostModeOverride))
+            { profileDecision = DecideAutomatic(activeGame); Navigate(page); SetStatus("Default mode saved. " + currentRule.Name + " uses its own " + BoostModes.Get(currentRule.BoostModeOverride).Name + " mode."); return; }
             if (boost.Active) await RestoreSession(false);
             if (closing || exiting || exitRequested) return;
-            profileDecision = GameProfiles.DecideForMode(activeGame, data.BoostMode); Navigate(page);
+            profileDecision = DecideAutomatic(activeGame); Navigate(page);
             if (boost.Active) { SetStatus("Mode saved. Previous session restoration is still pending; the new mode has not started."); return; }
             SetStatus(BoostModes.Get(mode).Name + " selected. " + BoostModes.Get(mode).Description);
             if (!inspectionOnly) CheckGames();
@@ -338,7 +359,9 @@ namespace LawmurfTweaks
                 while (focusQueued && !closing && !busy && boost.Active)
                 {
                     focusQueued = false;
-                    await Task.Run(() => sessions.SetGameForeground(() => keyGuardRequested && GameDetector.IsGameForeground(gamePids)));
+                    bool reconcile = resourceFocusQueued; resourceFocusQueued = false;
+                    var trackedPids = gamePids.ToArray();
+                    await Task.Run(() => { sessions.SetGameForeground(() => keyGuardRequested && GameDetector.IsGameForeground(trackedPids)); if (reconcile) sessions.ReconcileResources(trackedPids); });
                 }
             }
             catch (Exception error) { store.Log("Input focus update: " + error.Message); }
@@ -384,6 +407,7 @@ namespace LawmurfTweaks
                 ticks++;
                 bool visible = Window.IsVisible && Window.WindowState != WindowState.Minimized;
                 if (visible || ticks % 5 == 0) { latest = telemetry.Read(); history.Add(latest); if (history.Count > 90) history.RemoveAt(0); }
+                if (!busy && !detecting && !focusUpdating) MarkRecordingState(false);
                 RefreshInputFocus();
                 if (ticks % 2 == 0 && !busy && !exitRequested && !exiting) CheckGames();
                 if (store.Exists("desktop-restore.request")) { store.Delete("desktop-restore.request"); RequestRestore(); }
@@ -398,7 +422,7 @@ namespace LawmurfTweaks
         {
             if (inspectionOnly || detecting || busy || closing || exiting || exitRequested || !data.SetupCompleted || !data.ModesConfigured) return;
             detecting = true; int version = selection.Version;
-            var tracked = data.Games.Select(g => new Game { Id = g.Id, Name = g.Name, Executable = g.Executable, Platform = g.Platform, LaunchUri = g.LaunchUri }).ToList();
+            var tracked = data.Games.Select(g => new Game { Id = g.Id, Name = g.Name, Executable = g.Executable, Platform = g.Platform, LaunchUri = g.LaunchUri, BoostModeOverride = g.BoostModeOverride }).ToList();
             try
             {
                 var snapshot = await Task.Run(() => GameDetector.Capture(tracked));
@@ -407,6 +431,9 @@ namespace LawmurfTweaks
                 selection.Observe(snapshot); gamePids = snapshot.AllPids; activeGame = selection.Current == null ? null : selection.Current.Game;
                 UpdateKeyGuard();
                 if (snapshot.Games.Count == 0 && !selection.ConfirmedExit) { UpdateMetrics(); return; }
+                if (performanceInstance != null && !snapshot.Games.Any(g => g.InstanceKey == performanceInstance)) await FinishPerformance(true);
+                else if (selection.ConfirmedExit && previous != null && previous == lastRecordingInstance && !String.IsNullOrEmpty(data.Performance.LastSummary)) Notify("Game finished · last recording", data.Performance.LastSummary, true);
+                if (closing || busy || exiting || exitRequested) return;
                 if (selection.Current != null)
                 {
                     hadGame = true;
@@ -414,7 +441,7 @@ namespace LawmurfTweaks
                     {
                         if (!selection.IsSuppressed)
                         {
-                            var next = GameProfiles.DecideForMode(activeGame, data.BoostMode);
+                            var next = DecideAutomatic(activeGame);
                             bool changed = !boost.Active || sessions.RestorePending || sessions.AppliedInstance != selection.Current.InstanceKey || sessions.AppliedProfile == null || sessions.AppliedProfile.Signature != next.Signature;
                             if (changed) await ApplyAutomatic(selection.Current);
                             else await Task.Run(() => sessions.Include(selection.Current.Pids));
@@ -427,9 +454,9 @@ namespace LawmurfTweaks
                 else if (selection.ConfirmedExit)
                 {
                     if (hadGame && boost.Active) await RestoreSession(false);
-                    hadGame = false; profileDecision = GameProfiles.DecideForMode(null, data.BoostMode);
+                    hadGame = false; profileDecision = DecideAutomatic(null);
                 }
-                if (data.AutomaticGameProfiles && !boost.Active) profileDecision = GameProfiles.DecideForMode(activeGame, data.BoostMode);
+                if (data.AutomaticGameProfiles && !boost.Active) profileDecision = DecideAutomatic(activeGame);
                 if (previous != (selection.Current == null ? null : selection.Current.InstanceKey)) Navigate(page); else UpdateMetrics();
             }
             catch (Exception error) { store.Log("Game detection: " + error.Message); SetStatus("Game detection: " + error.Message); }
@@ -450,8 +477,11 @@ namespace LawmurfTweaks
             if (latest == null) return;
             Set("cpu", latest.Cpu.ToString("0") + "%"); Set("ram", (latest.UsedMemoryMb / 1024).ToString("0.0") + " / " + (latest.TotalMemoryMb / 1024).ToString("0.0") + " GB");
             Set("currentGame", activeGame == null ? "Waiting for a game" : activeGame.Name);
+            Set("performanceStatus", performanceStatus);
+            Set("sessionImpact", SessionImpact());
             Set("detected", selection.IsSuppressed ? "Automatic boost paused for this game. Press Boost to resume." : gamePids.Count == 0 ? "Recognises " + GameProfiles.SupportedGameCount + " game titles plus your imported games." : gamePids.Count + " game process(es) detected · checks every 4 seconds");
             clock.Text = DateTime.Now.ToString("HH:mm:ss") + "  ·  2s refresh";
+            RefreshRecordingControls();
         }
         private void Set(string key, string value) { TextBlock label; if (labels.TryGetValue(key, out label)) label.Text = value; }
         private void RefreshPower() { try { power.Text = WindowsSystem.PowerName(new WindowsSystem().GetPowerScheme()); } catch { power.Text = "Power plan unavailable"; } }
@@ -482,6 +512,7 @@ namespace LawmurfTweaks
             exiting = true; busy = true; Navigate(page); SetStatus("Restoring the session before exit…");
             try
             {
+                await FinishPerformance(false);
                 if (boost.Active) await Task.Run(() => sessions.Restore());
                 if (boost.Active && !(restartAction != null && allowPendingRecoveryRestart))
                 {
@@ -503,6 +534,9 @@ namespace LawmurfTweaks
         private void CloseResources()
         {
             closing = true; selection.Close(); timer.Stop();
+            notifications.Dispose();
+            if (recordingResources != null) { recordingResources.Dispose(); recordingResources = null; }
+            if (fpsCapture != null) { var capture = fpsCapture; fpsCapture = null; Task.Run(() => capture.Dispose()); }
             if (input != null) { input.Dispose(); input = null; }
             if (tray != null) { tray.Dispose(); tray = null; }
             store.Log("Booster closed after restoration.");

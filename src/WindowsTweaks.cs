@@ -121,7 +121,11 @@ namespace LawmurfTweaks
                     if (key == "suspend" && WindowsBackgroundProcessSource.IsForegroundFamily(process.ProcessName)) return null;
                     if (IsSuspended(process)) return null; c.Original = "Running"; c.Applied = "Suspended"; return c;
                 }
-                if (key == "trim") { c.Original = process.WorkingSet64.ToString(); c.Applied = "Trimmed"; return c; }
+                if (key == "trim")
+                {
+                    if (WindowsBackgroundProcessSource.IsForegroundFamily(process.ProcessName)) return null;
+                    c.Original = process.WorkingSet64.ToString(System.Globalization.CultureInfo.InvariantCulture); c.Applied = "Measurement pending"; return c;
+                }
             }
             throw new InvalidOperationException("Unknown booster tweak: " + key);
         }
@@ -152,13 +156,24 @@ namespace LawmurfTweaks
             if (!SameProcess(c)) { c.NoChange = true; return; }
             using (var process = Process.GetProcessById(c.Pid))
             {
+                if (process.StartTime.ToUniversalTime().Ticks != c.StartTicks || process.SessionId != Process.GetCurrentProcess().SessionId) { c.NoChange = true; return; }
                 switch (c.Key)
                 {
                     case "suspend":
                         if (WindowsBackgroundProcessSource.IsForegroundFamily(process.ProcessName)) { c.NoChange = true; return; }
                         int suspendStatus = NtSuspendProcess(process.Handle); if (suspendStatus < 0) throw new Win32Exception("Windows refused process suspension (NTSTATUS " + suspendStatus.ToString("X8") + ")."); break;
                     case "explorer": int status = NtSuspendProcess(process.Handle); if (status < 0) throw new Win32Exception("Windows refused process suspension (NTSTATUS " + status.ToString("X8") + ")."); break;
-                    case "trim": Check(EmptyWorkingSet(process.Handle)); break;
+                    case "trim":
+                        if (!WindowsSystem.CanManage(process, TweakCatalog.IsKnownApp(process.ProcessName)) || WindowsBackgroundProcessSource.IsForegroundFamily(process.ProcessName)) { c.NoChange = true; return; }
+                        process.Refresh(); c.Original = process.WorkingSet64.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        Check(EmptyWorkingSet(process.Handle));
+                        try { process.Refresh(); c.Applied = process.WorkingSet64.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+                        catch (Exception error)
+                        {
+                            if (!(error is InvalidOperationException || error is ArgumentException || error is Win32Exception)) throw;
+                            c.Applied = "Measurement unavailable";
+                        }
+                        break;
                     default: throw new InvalidOperationException("Unknown process tweak.");
                 }
             }

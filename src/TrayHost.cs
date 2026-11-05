@@ -8,10 +8,10 @@ namespace LawmurfTweaks
     public sealed class TrayHost : IDisposable
     {
         private readonly Forms.NotifyIcon icon;
-        private readonly Forms.ToolStripMenuItem boost, restore;
+        private readonly Forms.ToolStripMenuItem boost, restore, record;
         private readonly Icon ownedIcon;
         private bool disposed;
-        public TrayHost(Dispatcher dispatcher, Action show, Action beginBoost, Action restoreBoost, Action settings, Action exit)
+        public TrayHost(Dispatcher dispatcher, Action show, Action beginBoost, Action restoreBoost, Action settings, Action exit, Action recording = null)
         {
             Action<Action> run = action => { if (!disposed && !dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(action); };
             ownedIcon = CreateIcon();
@@ -20,17 +20,19 @@ namespace LawmurfTweaks
             menu.Items.Add(new Forms.ToolStripSeparator());
             boost = new Forms.ToolStripMenuItem("Boost detected game", null, (sender, args) => run(beginBoost)); menu.Items.Add(boost);
             restore = new Forms.ToolStripMenuItem("Restore session", null, (sender, args) => run(restoreBoost)); menu.Items.Add(restore);
+            record = new Forms.ToolStripMenuItem("Start recording", null, (sender, args) => { if (recording != null) run(recording); }); menu.Items.Add(record);
             menu.Items.Add("Settings", null, (sender, args) => run(settings));
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("Exit and restore", null, (sender, args) => run(exit));
             icon = new Forms.NotifyIcon { Icon = ownedIcon, Text = "LAWMURF Tweaks — waiting for a game", ContextMenuStrip = menu, Visible = true };
             icon.DoubleClick += (sender, args) => run(show);
         }
-        public void Update(bool active, bool busy, bool hasGame, bool automatic, bool pendingRecovery)
+        public void Update(bool active, bool busy, bool hasGame, bool automatic, bool pendingRecovery, bool recording = false, bool recorderReady = true)
         {
             if (disposed) return;
             boost.Enabled = !active && !busy && (!automatic || hasGame);
             restore.Enabled = active && !busy;
+            record.Enabled = !busy && recorderReady && (recording || hasGame); record.Text = recording ? "Stop recording" : "Start recording";
             icon.Text = "LAWMURF Tweaks — " + (pendingRecovery ? "restore pending" : busy ? "working" : active ? "boost active" : hasGame ? "game detected" : "waiting for a game");
         }
         private static Icon CreateIcon()
