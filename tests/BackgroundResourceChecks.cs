@@ -9,7 +9,7 @@ public static class BackgroundResourceChecks
 {
     public static void Run(Action<bool, string> Check, Func<string, Storage> Store)
     {
-        Rules(Check); NativeAdapter(Check); Lifecycle(Check, Store);
+        Rules(Check); NativeAdapter(Check); Lifecycle(Check, Store); ReconcileSaveFailure(Check, Store);
     }
     private static void Rules(Action<bool, string> Check)
     {
@@ -127,6 +127,26 @@ public static class BackgroundResourceChecks
         fixture.Service.ReconcileResources(new int[0]);
         Check(fixture.Service.Journal.Tweaks.Count == 0 && raced.Values["background-eco"].SequenceEqual(new uint[] { 1, 0x20, 0x20 }),
             "the next foreground pass restores owned EcoQoS bits and preserves the concurrent flag edit");
+        fixture.Service.Restore();
+    }
+    private static void ReconcileSaveFailure(Action<bool, string> Check, Func<string, Storage> Store)
+    {
+        var fixture = new Fixture(Store("resource-reconcile-save-failure")); var app = fixture.Native.Add(301, "chrome");
+        fixture.Service.Start(Options("chrome"), new int[0], () => { });
+        app.Foreground = true;
+        int mutations;
+        using (var held = new FileStream(fixture.Store.FilePath("boost-journal.json.tmp"), FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            var report = fixture.Service.ReconcileResources(new int[0]);
+            mutations = fixture.Native.Mutations;
+            var rows = fixture.Service.RecoverySnapshot().Rows.Where(row => BackgroundResourceTweaks.IsKey(RecoveryRow.KeyOf(row.Id))).ToList();
+            Check(rows.Count == 3 && rows.All(row => row.State == RecoveryState.RetryAvailable && row.Reason == RecoveryReason.Unknown)
+                && fixture.Service.Journal.Tweaks.Count == 3 && report.Any(line => line.Contains("recovery record could not be saved")),
+                "a journal-write failure during the focus check is Unknown, never a Windows AccessDenied, and keeps the records");
+        }
+        fixture.Service.ReconcileResources(new int[0]);
+        Check(fixture.Service.Journal.Tweaks.Count == 0 && fixture.Native.Mutations == mutations,
+            "the next focus check saves the earlier Windows restore without repeating it");
         fixture.Service.Restore();
     }
     private static Preferences Options(params string[] names)

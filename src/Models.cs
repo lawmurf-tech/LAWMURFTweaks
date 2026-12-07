@@ -143,8 +143,44 @@ namespace LawmurfTweaks
         public int Pid { get; set; }
         public long StartTicks { get; set; }
         public string Name { get; set; }
+        public string Executable { get; set; }
         public int Original { get; set; }
         public int Applied { get; set; }
+    }
+    public enum RecoveryState
+    {
+        PendingRestore,
+        Restored,
+        Skipped,
+        RetryAvailable
+    }
+    public sealed class RecoveryItem
+    {
+        public string Key { get; private set; }
+        public string Target { get; private set; }
+        public int ProcessId { get; private set; }
+        public long ProcessStartTicks { get; private set; }
+        public RecoveryState State { get; private set; }
+        public string Reason { get; private set; }
+        public RecoveryReason ReasonCode { get; private set; }
+        internal string Before { get; private set; }
+        internal string Applied { get; private set; }
+        internal bool OlderRecord { get; private set; }
+        public string Id { get { return RecoveryRow.IdFor(Key, Target, ProcessId, ProcessStartTicks); } }
+
+        internal RecoveryItem(string key, string target, int processId, long processStartTicks, RecoveryState state, string reason, RecoveryReason reasonCode, string before, string applied, bool olderRecord)
+        {
+            Key = key;
+            Target = target;
+            ProcessId = processId;
+            ProcessStartTicks = processStartTicks;
+            State = state;
+            Reason = reason;
+            ReasonCode = reasonCode;
+            Before = before;
+            Applied = applied;
+            OlderRecord = olderRecord;
+        }
     }
     public sealed class BoostJournal
     {
@@ -155,6 +191,14 @@ namespace LawmurfTweaks
         public DateTime StartedUtc { get; set; }
         public List<TweakChange> Tweaks { get; set; }
         public Preferences Options { get; set; }
+        public string GameName { get; set; }
+        public bool HasRecoveryDetails { get; set; }
+        // Completed display rows can be committed in the same write that retires a restore record.
+        public RecoverySummary RecoveryCheckpoint { get; set; }
+        public string PowerPlanRecoveryOriginal { get; set; }
+        // The plan this boost switched to, so a later plan the user picked is told apart from one the app left behind.
+        public string PowerPlanRecoveryApplied { get; set; }
+        public bool PowerPlanNeedsAttention { get; set; }
         public BoostJournal() { Processes = new List<PriorityChange>(); Tweaks = new List<TweakChange>(); }
     }
     public sealed class TweakChange
@@ -166,9 +210,17 @@ namespace LawmurfTweaks
         public bool Existed { get; set; }
         public int ValueKind { get; set; }
         public int Pid { get; set; }
+        public string ProcessImage { get; set; }
         public long StartTicks { get; set; }
         public long WindowHandle { get; set; }
         public bool ApplyCompleted { get; set; }
+        internal bool WasAlreadyOriginal { get; set; }
+        internal RecoveryReason RestoreSkipCode { get; set; }
+        internal string SkipRestore(RecoveryReason reason, string detail)
+        {
+            RestoreSkipCode = reason;
+            return detail;
+        }
         public bool NoChange { get; set; }
         public List<string> Details { get; set; }
     }

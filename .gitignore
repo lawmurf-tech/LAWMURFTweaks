@@ -3,6 +3,7 @@
 /tests/artifacts/
 /tests/ui-data/
 /tests/ui-data*/
+/tests/live-*/
 Data/
 *.exe
 /tests/*.exe

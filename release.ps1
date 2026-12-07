@@ -30,14 +30,15 @@ if (-not $SkipTests) {
 $manifest = [ordered]@{
     Product = 'LAWMURF Tweaks'
     Version = $version
-    ReleaseDate = '2026-11-05'
+    ReleaseDate = '2026-12-07'
     Status = 'Unsigned release candidate'
     Platform = 'Windows 10/11 x64; .NET Framework 4.8'
     AutomatedAppChecks = $appValidation
     InstallerStagingChecks = $installerValidation
     EmbeddedPayloadVerification = 'Passed'
     CleanMachineValidation = 'Pending'
-    GamePerformanceBenchmarks = 'Not measured'
+    LiveValidation = 'Build 2h (app SHA-256 BD35C532...DAA6D0) on one Windows 11 PC: upgrade, uninstall, automatic restore and FPS recording passed. See RELEASE-CHECKLIST.md.'
+    GamePerformanceBenchmarks = 'FFXIV Dawntrail benchmark on one PC: no meaningful difference in any boost mode (within +/-2%).'
     BundledRecorder = 'Intel PresentMon 2.6.0 x64; official SHA-256 verified; MIT notice included'
     GitHubWorkflowExecution = 'Prepared locally; not executed'
     Artifacts = $artifacts

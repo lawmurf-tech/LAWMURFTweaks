@@ -41,11 +41,26 @@ namespace LawmurfTweaks
                 throw;
             }
         }
+        // Checked/Unchecked also fire for UI Automation Toggle (screen readers, voice
+        // access), unlike Click, so the saved value always matches the tick.
+        private static void OnToggle(CheckBox check, Action changed)
+        {
+            bool handling = false;
+            RoutedEventHandler toggle = (sender, args) =>
+            {
+                if (handling || args.OriginalSource != check) return;
+                handling = true;
+                try { changed(); }
+                finally { handling = false; }
+            };
+            check.Checked += toggle;
+            check.Unchecked += toggle;
+        }
         private UIElement PreferenceLine(string title, string note, bool selected, Action<bool> change, string tag, bool enabled = true)
         {
             var check = new CheckBox { Content = T(title, 12, Text, true), IsChecked = selected, Tag = tag, IsEnabled = enabled, Margin = new Thickness(0, 0, 0, 4) };
             AutomationProperties.SetName(check, title);
-            check.Click += (s, e) => change(check.IsChecked == true);
+            OnToggle(check, () => change(check.IsChecked == true));
             var description = T(note, 11, Muted); description.Margin = new Thickness(22, 0, 0, 17);
             return Stack(check, description);
         }

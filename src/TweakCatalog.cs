@@ -37,7 +37,7 @@ namespace LawmurfTweaks
         private static List<TweakDefinition> Create()
         {
             var list = new List<TweakDefinition>();
-            list.Add(Game("power", "Gaming power plan", "Switch to High performance while boosted, then restore your original plan. Uses more power; unavailable plans are skipped.", p => p.HighPerformance, (p, v) => p.HighPerformance = v, true));
+            list.Add(Game("power", "Gaming power plan", "Uses High performance while boosted and keeps an active High or Ultimate Performance plan. With session power controls, it instead requests 100% minimum and maximum CPU performance on AC in a copy of your plan. Uses more power. The original plan is restored after the boost.", p => p.HighPerformance, (p, v) => p.HighPerformance = v, true));
             list.Add(Game("windows-key", "Disable Windows key", "Block both Windows keys while a tracked game is in the foreground. Restores with the boost; Ctrl+Alt+F12 still works.", p => p.BlockWindowsKey, (p, v) => p.BlockWindowsKey = v, true));
             list.Add(Game("cpu-core", "Enable CPU Core", "Keep cores unparked on AC power in a temporary session plan. Game process priority is controlled separately. Uses more power; restores your original plan.", p => p.UnparkCores, (p, v) => p.UnparkCores = v));
             list.Add(Game("game-priority", "Prioritise game CPU", "Set tracked game processes to Above normal CPU scheduling priority, independently of core unparking. Higher existing priorities are preserved. Restores the original priority for the same process.", p => p.PrioritiseGame, (p, v) => p.PrioritiseGame = v));

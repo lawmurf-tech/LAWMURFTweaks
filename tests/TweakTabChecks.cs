@@ -18,6 +18,13 @@ using LawmurfTweaks;
 public static class TweakTabChecks
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static string PreferenceSnapshot(JavaScriptSerializer serializer, object preferences)
+    {
+        // Reflection may enumerate the same properties in different orders in the two assemblies.
+        var values = serializer.Deserialize<Dictionary<string, object>>(serializer.Serialize(preferences));
+        return serializer.Serialize(new SortedDictionary<string, object>(values, StringComparer.Ordinal));
+    }
+
     public static void Run(Action<bool, string> Check, Func<string, Storage> Store)
     {
         var assembly = Assembly.LoadFile(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "dist", "LawmurfTweaks.exe")));
@@ -32,7 +39,7 @@ public static class TweakTabChecks
         var host = (FrameworkElement)window.FindName("PageHost");
         var data = type.GetField("data", Private).GetValue(controller);
         var serializer = new JavaScriptSerializer();
-        string manualBefore = serializer.Serialize(data.GetType().GetProperty("Preferences").GetValue(data, null));
+        string manualBefore = PreferenceSnapshot(serializer, data.GetType().GetProperty("Preferences").GetValue(data, null));
         var categories = TweakCatalog.Options.Select(t => t.Category).Distinct().ToList();
         try
         {
@@ -79,7 +86,7 @@ public static class TweakTabChecks
                     var customization = saved.ModeCustomizations[mode.Id];
                     Check(definition.Read(expected.Options) == next && (next ? customization.EnabledIds : customization.DisabledIds).Contains(definition.Id),
                         "direct tab changes persist into the actual automatic policy for " + mode.Name + ": " + definition.Id);
-                    Check(serializer.Serialize(saved.Preferences) == manualBefore, "automatic tab editing preserves the independent manual profile: " + mode.Name + " / " + category);
+                    Check(PreferenceSnapshot(serializer, saved.Preferences) == manualBefore, "automatic tab editing preserves the independent manual profile: " + mode.Name + " / " + category);
                 }
                 SelectTab(Find<TabControl>(host, "tweak-tabs"), "CPU & Power");
                 Render(window, Path.Combine(store.DirectoryPath, "tabs-" + mode.Id + "-power-1080.png"), 1080, 709);

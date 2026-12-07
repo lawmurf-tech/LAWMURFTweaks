@@ -29,9 +29,10 @@ namespace LawmurfTweaks
         private readonly List<TelemetryChart> charts = new List<TelemetryChart>();
         private readonly Dictionary<string, Button> nav = new Dictionary<string, Button>();
         private readonly DispatcherTimer timer;
-        private readonly bool inspectionOnly, backgroundRequested;
+        private readonly Stopwatch recoveryRetryClock = Stopwatch.StartNew();
+        private readonly bool inspectionOnly, backgroundRequested, openWindow;
         private TrayHost tray;
-        private bool loadedOnce, exitRequested, exiting, monitoringStarted, setupElevationRequested;
+        private bool loadedOnce, exitRequested, externalExit, exiting, monitoringStarted, setupElevationRequested;
         private Action restartAction;
         private bool allowPendingRecoveryRestart;
         private readonly StackPanel host;
@@ -47,15 +48,20 @@ namespace LawmurfTweaks
         private bool busy, rigLoading, hadGame, restoreQueued, closing;
         private int watchdogPid;
         private long watchdogStartTicks;
+        private string watchdogMarker;
         private int ticks;
         private string selectedGameId;
         private volatile List<int> gamePids = new List<int>();
+        private List<GameProcessSnapshot> gameProcesses = new List<GameProcessSnapshot>();
         private static readonly Brush Accent = Brush("#FFFFFF"), Muted = Brush("#AAAAAA"), Text = Brush("#FFFFFF");
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
         public AppWindow(Storage storage, bool inspectionOnly = false) : this(storage, inspectionOnly, false) { }
         public AppWindow(Storage storage, bool inspectionOnly, bool backgroundRequested)
+            : this(storage, inspectionOnly, backgroundRequested, false) { }
+
+        public AppWindow(Storage storage, bool inspectionOnly, bool backgroundRequested, bool openWindow)
         {
-            this.inspectionOnly = inspectionOnly; this.backgroundRequested = backgroundRequested;
+            this.inspectionOnly = inspectionOnly; this.backgroundRequested = backgroundRequested; this.openWindow = openWindow;
             store = storage; data = store.Read("settings.json", () => new AppData());
             if (data == null || data.Preferences == null || data.Games == null) throw new InvalidDataException("The settings file is incomplete; the original file has been preserved.");
             if (data.Desktop == null) data.Desktop = new AppDesktopPreferences(); data.Desktop.Normalize();
@@ -67,17 +73,18 @@ namespace LawmurfTweaks
             data.BoostMode = BoostModes.Normalize(data.BoostMode);
             data.NormalizeModes();
             data.Preferences = PerformanceScope.ForSession(data.Preferences);
-            boost = new BoostService(store, new WindowsSystem(), new WindowsTweaks(() => GameDetector.IsGameForeground(gamePids)));
-            var recovered = inspectionOnly ? new List<string>() : boost.Recover();
-            sessions = new GameProfileSession(boost);
+            boost = new BoostService(store, new WindowsSystem(), new WindowsTweaks(() => GameDetector.IsGameForeground(gamePids), store));
+            var recovered = ReadRecoveryAtStartup();
+            if (!inspectionOnly) AppRuntime.CleanupStaleWatchdogMarkers(store, AppRuntime.ProcessIdentityMayBeAlive);
+            sessions = new GameProfileSession(boost, recovering: true);
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Shell.xaml")) Window = (Window)XamlReader.Load(stream);
             using (var iconStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Lawmurf.ico"))
                 if (iconStream != null) Window.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(iconStream, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
             host = (StackPanel)Window.FindName("PageHost"); status = (TextBlock)Window.FindName("StatusLabel"); power = (TextBlock)Window.FindName("PowerLabel"); clock = (TextBlock)Window.FindName("TimeLabel");
             var navigation = (StackPanel)Window.FindName("Navigation");
-            foreach (string name in new[] { "Booster", "My rig" })
+            foreach (string name in new[] { "Booster", "My rig", "Recovery" })
             {
-                string item = name; var button = new Button { Content = (name == "Booster" ? "ϟ     " : "▣     ") + name, Style = (Style)Window.Resources["Nav"] };
+                string item = name; var button = new Button { Content = name == "Recovery" ? (object)RecoveryNavigation() : (name == "Booster" ? "ϟ     " : "▣     ") + name, Style = (Style)Window.Resources["Nav"] };
                 button.Click += (s, e) => Navigate(item); nav[name] = button; navigation.Children.Add(button);
             }
             ((Button)Window.FindName("DataFolderButton")).Click += (s, e) => Open(store.DirectoryPath);
@@ -99,7 +106,7 @@ namespace LawmurfTweaks
             latest = telemetry.Read(); history.Add(latest); Navigate("Booster");
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; timer.Tick += (s, e) => Tick();
             if (!inspectionOnly) store.Log("Booster opened. Waiting for setup before monitoring starts.");
-            RefreshPower(); UpdateMetrics(); SetStatus(recovered.Count > 0 ? String.Join(" ", recovered) : data.AutomaticGameProfiles ? "Automatic profiles on. Waiting for a recognised or tracked game." : "Manual mode. Choose your settings, then Boost now.");
+            RefreshPower(); UpdateMetrics(); SetStatus(recoveryError != null || RecoveryAttention() > 0 ? RecoveryStatusLine() : recovered.Count > 0 ? String.Join(" ", recovered) : data.AutomaticGameProfiles ? "Automatic profiles on. Waiting for a recognised or tracked game." : "Manual mode. Choose your settings, then Boost now.");
             RefreshTray();
         }
         private void WireDesktopButton(string name, Action action)
@@ -113,7 +120,7 @@ namespace LawmurfTweaks
             catch (Exception error) { Error(error); }
             if (exitRequested || closing) return;
             StartMonitoring();
-            if (AppRuntime.CanStartHidden(backgroundRequested || data.Desktop.StartMinimized, data) && !boost.Active) HideToTray();
+            if (AppRuntime.ShouldStartHidden(backgroundRequested, data, openWindow) && !boost.Active && recoveryError == null && page != "Recovery") HideToTray();
         }
         private void StartMonitoring()
         {
@@ -155,7 +162,7 @@ namespace LawmurfTweaks
             {
                 if (tray == null)
                 {
-                    try { tray = new TrayHost(Window.Dispatcher, ShowWindow, () => BeginBoost(false), RequestRestore, () => { ShowWindow(); ShowAppSettings(); }, ExitApplication, ToggleRecording); }
+                    try { tray = new TrayHost(Window.Dispatcher, ShowWindow, () => BeginBoost(false), RequestRestore, () => { ShowWindow(); ShowAppSettings(); }, ExitApplication, ToggleRecording, OpenRecovery); }
                     catch (Exception error) { store.Log("Notification-area icon unavailable: " + error.Message); SetStatus("Tray icon could not start. The app will stay in its window."); }
                 }
             }
@@ -169,7 +176,7 @@ namespace LawmurfTweaks
             Window.Show(); Window.ShowInTaskbar = true;
             if (Window.WindowState == WindowState.Minimized) Window.WindowState = WindowState.Normal;
             Window.Activate(); Window.Topmost = true; Window.Topmost = false;
-            UpdateMetrics();
+            RefreshPower(); UpdateMetrics();
         }
         private void HideToTray()
         {
@@ -179,7 +186,11 @@ namespace LawmurfTweaks
         }
         private void RefreshTray()
         {
-            if (tray != null) tray.Update(boost.Active, busy || exiting || exitRequested || performanceFinishing || recordingStarting, activeGame != null, data.AutomaticGameProfiles, sessions.RestorePending, performanceInstance != null, performanceHistory != null);
+            int count = RecoveryAttention();
+            RefreshRecoveryBadge(count);
+            if (tray != null) tray.Update(boost.Active || recoveryReadBlocksBoost, busy || exiting || exitRequested || performanceFinishing || recordingStarting,
+                activeGame != null, data.AutomaticGameProfiles, sessions.RestorePending, performanceInstance != null, performanceHistory != null,
+                count, recoveryRun != null, recoveryError != null);
             var label = Window.FindName("BackgroundLabel") as TextBlock;
             if (label != null) label.Text = !data.SetupCompleted ? "Setup required" : tray != null && data.Desktop.RunInBackground ? "Tray ready" : "Window mode";
             var hide = Window.FindName("HideToTrayButton") as Button;
@@ -214,9 +225,10 @@ namespace LawmurfTweaks
         private void Navigate(string destination)
         {
             page = destination; labels.Clear(); charts.Clear(); host.Children.Clear();
+            RefreshPower();
             foreach (var item in nav) { item.Value.Background = item.Key == page ? Brush("#222222") : Brushes.Transparent; item.Value.Foreground = item.Key == page ? Accent : Muted; }
             ((TextBlock)Window.FindName("Breadcrumb")).Text = "LAWMURF  /  " + page.ToUpperInvariant();
-            if (page == "My rig") RigPage(); else BoosterPage(); UpdateMetrics();
+            if (page == "My rig") RigPage(); else if (page == "Recovery") RecoveryPage(); else BoosterPage(); UpdateMetrics(); RefreshRecoveryBadge(RecoveryAttention());
         }
         private UIElement Option(string title, string description, bool value, Action<bool> change, bool irreversible = false)
         {
@@ -229,9 +241,10 @@ namespace LawmurfTweaks
         }
         private async void BeginBoost(bool launch)
         {
-            if (inspectionOnly || busy || boost.Active || closing || exiting || exitRequested || !data.SetupCompleted || !data.ModesConfigured) return;
+            if (inspectionOnly || recoveryReadBlocksBoost || busy || boost.Active || closing || exiting || exitRequested || !data.SetupCompleted || !data.ModesConfigured) return;
             var target = data.Games.FirstOrDefault(g => g.Id == selectedGameId);
             if (launch && target == null) { SetStatus("Select a game executable in Game detection first."); return; }
+            if (target != null && GameLibrary.IsProtectedExecutable(target.Executable)) { SetStatus(GameLibrary.ProtectedGameRefusal(target.Executable) + " Remove it from Games."); return; }
             if (data.AutomaticGameProfiles)
             {
                 if (launch)
@@ -261,24 +274,28 @@ namespace LawmurfTweaks
             try
             {
                 if (launch && !options.GameDesktop) GameLibrary.Launch(target);
-                var result = await Task.Run(() => sessions.StartManual(options, gamePids, StartWatchdog));
+                var targets = gameProcesses;
+                var result = await Task.Run(() => sessions.StartManual(options, targets, StartWatchdog, launch && target != null ? target.Name : activeGame == null ? null : activeGame.Name));
                 keyGuardRequested = result.Started;
-                if (result.Started) BoostStarted();
+                if (result.Started) { ClearRecoveryReadError(); BoostStarted(); }
                 if (result.Started) ClearClipboardIfRequested(options);
                 UpdateKeyGuard(); if (result.Started && launch && options.GameDesktop) StartDesktopHost(target);
                 SetStatus(String.Join(" ", result.Messages));
             }
+            catch (RecoveryRecordBlockedException error)
+            { SetRecoveryError(error, "boost-journal.json"); SetStatus(RecoveryStatusLine()); }
             catch (Exception error) { Error(error); restoreQueued = true; }
             finally { busy = false; RefreshInputFocus(); RefreshPower(); Navigate(page); if (exitRequested) ExitApplication(); else if (restoreQueued) { restoreQueued = false; RequestRestore(); } }
         }
+        private string blockedBoostNotice;
         private async Task ApplyAutomatic(RunningGame game)
         {
-            if (inspectionOnly || busy || closing || exiting || exitRequested || !data.SetupCompleted || !data.ModesConfigured || game == null) return;
+            if (inspectionOnly || recoveryReadBlocksBoost || busy || closing || exiting || exitRequested || !data.SetupCompleted || !data.ModesConfigured || game == null) return;
             var decision = DecideAutomatic(game.Game);
             if (decision.Options.SuspendExplorer && (input == null || !input.RestoreShortcutAvailable))
             {
                 selection.SuppressCurrent();
-                if (boost.Active) await RestoreSession(false);
+                if (boost.Active) await RestoreSession();
                 SetStatus("Automatic profile paused: Explorer suspension needs the Ctrl+Alt+F12 restore shortcut. Disable that control in Customise modes or make the shortcut available.");
                 store.Log("Automatic profile paused because the Explorer restoration shortcut is unavailable."); Navigate(page); return;
             }
@@ -288,17 +305,30 @@ namespace LawmurfTweaks
             BoostStarting(decision.Options);
             try
             {
-                var result = await Task.Run(() => sessions.Apply(game.InstanceKey, decision, game.Pids, StartWatchdog));
+                var result = await Task.Run(() => sessions.Apply(game.InstanceKey, decision, game.Processes, StartWatchdog, game.Game.Name));
                 profileDecision = result.RestorePending && sessions.AppliedProfile != null ? sessions.AppliedProfile : decision;
                 keyGuardRequested = !result.RestorePending && boost.Active;
                 if (result.Started)
                 {
-                    BoostStarted(); ClearClipboardIfRequested(decision.Options);
+                    ClearRecoveryReadError(); BoostStarted(); ClearClipboardIfRequested(decision.Options);
                     if (decision.Options.GameDesktop) store.Log("Game Desktop is a launch preference. Use Games → Boost & launch selected to start on the separate desktop; an already running game stays on its current desktop.");
-                    store.Log("Automatic profile: " + game.Game.Name + " → " + decision.Name + ". " + decision.Reason); SetStatus(game.Game.Name + " · " + decision.Name + " profile selected. Applied/skipped results are in Activity.");
+                    store.Log("Automatic profile: " + game.Game.Name + " → " + decision.Name + ". " + decision.Reason);
+                    string applied = game.Game.Name + " · " + decision.Name + " profile selected.";
+                    if (result.RestoreEditsKept > 0)
+                    {
+                        string kept = RecoveryCopy.KeptMessage(result.RestoreEditsKept);
+                        SetStatus(applied + " " + kept);
+                        Notify("Settings kept from the previous boost", kept);
+                    }
+                    else SetStatus(applied + " Applied/skipped results are in Activity.");
                 }
-                else if (result.RestorePending) { selection.SuppressCurrent(); SetStatus("Previous profile still has pending restoration. New profile was not applied; use Restore or Administrator."); Notify("Restoration pending", "The previous session needs restoration before the new profile can start. Details are in Activity."); }
+                else if (result.RestorePending) { selection.SuppressCurrent(); SetStatus(RecoveryStatusLine()); NotifyUnfinishedRecovery(RecoveryAttention()); }
                 UpdateKeyGuard();
+            }
+            catch (RecoveryRecordBlockedException error)
+            {
+                selection.SuppressCurrent(); keyGuardRequested = false;
+                SetRecoveryError(error, "boost-journal.json"); SetStatus(RecoveryStatusLine());
             }
             catch (Exception error)
             {
@@ -307,7 +337,7 @@ namespace LawmurfTweaks
                 cleanup = boost.Active;
             }
             finally { busy = false; RefreshInputFocus(); RefreshPower(); Navigate(page); if (exitRequested) ExitApplication(); else if (restoreQueued) { restoreQueued = false; RequestRestore(); } }
-            if (cleanup && !busy) await RestoreSession(false);
+            if (cleanup && !busy) await RestoreSession();
         }
         private void ClearClipboardIfRequested(Preferences options)
         {
@@ -317,23 +347,49 @@ namespace LawmurfTweaks
         }
         private async void RequestRestore()
         {
+            if (inspectionOnly || closing || exiting) return;
             selection.SuppressCurrent();
             if (busy) { restoreQueued = true; SetStatus("Restore queued; the current booster operation will finish first."); return; }
+            if (recoveryError != null) { SelectRecoveryPage(); if (!recoveryCanSetAside) RetryRecoveryRecord(); return; }
             await RestoreSession();
         }
-        private async Task RestoreSession(bool interactive = true)
+        private async Task RestoreSession(string selectedId = null)
         {
-            if (busy || !boost.Active) return; busy = true; selection.Invalidate(); keyGuardRequested = false; UpdateKeyGuard();
+            if (inspectionOnly || busy || !boost.Active) return;
+            busy = true; selection.Invalidate(); keyGuardRequested = false; UpdateKeyGuard(); stopTrackingConfirmId = null;
             MarkRecordingState(true);
-            Navigate(page); SetStatus("Restoring recorded booster changes…");
+            var run = BeginRecoveryRun(selectedId);
+            recoveryRun = run;
+            Navigate(page);
+            SetStatus("Restoring " + RecoveryCopy.Changes(run.Total) + "…");
+            bool finished = false;
+            string blocker = null;
             try
             {
-                var result = await Task.Run(() => sessions.Restore()); SetStatus(String.Join(" ", result.Messages));
+                var result = await Task.Run(() => sessions.RestoreChanges(selectedId, ReportRecoveryProgress(run)));
                 MarkRecordingState(false);
-                if (interactive) Notify(boost.Active ? "Restoration pending" : "PC settings restored", boost.Active ? "Some recorded changes still need restoration. Use Restore to retry; details are in Activity." : "Your recorded power, app and service settings have been restored.");
+                finished = true;
+                blocker = RecoveryCopy.Blocker(result.RestoreBlock); // already written to Activity by the service
             }
-            catch (Exception error) { if (interactive) Error(error); else { store.Log("Recovery pending: " + error.Message); SetStatus("Recovery pending: " + error.Message); } }
-            finally { busy = false; RefreshPower(); Navigate(page); if (exitRequested) ExitApplication(); }
+            catch (RecoveryRecordBlockedException error)
+            {
+                MarkRecordingState(false);
+                SetRecoveryError(error, "boost-journal.json"); SetStatus(RecoveryStatusLine());
+            }
+            catch (Exception error)
+            {
+                store.Log("Restore could not finish: " + error);
+                SetStatus("Restore couldn't finish. Use Restore now to try again, or open Activity for details.");
+            }
+            finally
+            {
+                if (!boost.Active) AppRuntime.DeleteCompletedWatchdogMarker(store, watchdogMarker);
+                recoveryRun = null; busy = false; restoredExpanded = null;
+                RefreshPower(); Navigate(page); FocusRecoverySummary();
+                if (finished && blocker != null) SetStatus(blocker);
+                else if (finished) ReportRecoveryFinished(run, selectedId);
+                CompleteRestoreQueue();
+            }
         }
         private Preferences DisplayedPreferences()
         {
@@ -363,7 +419,7 @@ namespace LawmurfTweaks
             var currentRule = activeGame == null ? null : data.Games.FirstOrDefault(g => String.Equals(g.Executable, activeGame.Executable, StringComparison.OrdinalIgnoreCase));
             if (currentRule != null && BoostModes.All.Any(m => m.Id == currentRule.BoostModeOverride))
             { profileDecision = DecideAutomatic(activeGame); Navigate(page); SetStatus("Default mode saved. " + currentRule.Name + " uses its own " + BoostModes.Get(currentRule.BoostModeOverride).Name + " mode."); return; }
-            if (boost.Active) await RestoreSession(false);
+            if (boost.Active) await RestoreSession();
             if (closing || exiting || exitRequested) return;
             profileDecision = DecideAutomatic(activeGame); Navigate(page);
             if (boost.Active) { SetStatus("Mode saved. Previous session restoration is still pending; the new mode has not started."); return; }
@@ -402,7 +458,8 @@ namespace LawmurfTweaks
             int ownerPid; long ownerStart;
             using (var owner = Process.GetCurrentProcess()) { ownerPid = owner.Id; ownerStart = owner.StartTime.ToUniversalTime().Ticks; }
             if (boost.Journal == null || String.IsNullOrWhiteSpace(boost.Journal.Generation)) throw new InvalidOperationException("The boost recovery record is unavailable.");
-            store.Write("watchdog-" + ownerPid + "-" + ownerStart + ".json", boost.Journal.Generation);
+            watchdogMarker = "watchdog-" + ownerPid + "-" + ownerStart + ".json";
+            store.Write(watchdogMarker, boost.Journal.Generation);
             if (watchdogPid != 0)
             {
                 try { using (var previous = Process.GetProcessById(watchdogPid)) if (!previous.HasExited && previous.StartTime.ToUniversalTime().Ticks == watchdogStartTicks) return; }
@@ -430,7 +487,7 @@ namespace LawmurfTweaks
             }
             store.Log("Game Desktop launch requested: " + target.Name + ". Some launchers/anti-cheat games require the normal desktop.");
         }
-        private void Tick()
+        private async void Tick()
         {
             try
             {
@@ -439,10 +496,16 @@ namespace LawmurfTweaks
                 if (visible || ticks % 5 == 0) { latest = telemetry.Read(); history.Add(latest); if (history.Count > 90) history.RemoveAt(0); }
                 if (!busy && !detecting && !focusUpdating) MarkRecordingState(false);
                 RefreshInputFocus();
+                if (!busy && !detecting && !closing && !exitRequested && !exiting && recoveryError == null &&
+                    sessions.ShouldRetryGameQosRestore(recoveryRetryClock.Elapsed))
+                {
+                    await RestoreSession();
+                    return;
+                }
                 if (ticks % 2 == 0 && !busy && !exitRequested && !exiting) CheckGames();
                 if (store.Exists("desktop-restore.request")) { store.Delete("desktop-restore.request"); RequestRestore(); }
                 if (store.Exists("desktop-boost.request")) { store.Delete("desktop-boost.request"); BeginBoost(false); }
-                if (visible && ticks % 15 == 0) RefreshPower();
+                if (visible && !busy) RefreshPower();
                 if (visible) { UpdateMetrics(); foreach (var chart in charts) chart.InvalidateVisual(); }
                 RefreshTray();
             }
@@ -458,7 +521,8 @@ namespace LawmurfTweaks
                 var snapshot = await Task.Run(() => GameDetector.Capture(tracked));
                 if (closing || busy || exiting || exitRequested || !selection.Accepts(version)) return;
                 string previous = selection.Current == null ? null : selection.Current.InstanceKey;
-                selection.Observe(snapshot); gamePids = snapshot.AllPids; activeGame = selection.Current == null ? null : selection.Current.Game;
+                LogProtectedGamesOnce(snapshot);
+                selection.Observe(snapshot); gameProcesses = snapshot.AllProcesses; gamePids = snapshot.AllPids; activeGame = selection.Current == null ? null : selection.Current.Game;
                 UpdateKeyGuard();
                 if (snapshot.Games.Count == 0 && !selection.ConfirmedExit) { UpdateMetrics(); return; }
                 if (performanceInstance != null && !snapshot.Games.Any(g => g.InstanceKey == performanceInstance)) await FinishPerformance(true);
@@ -467,37 +531,73 @@ namespace LawmurfTweaks
                 if (selection.Current != null)
                 {
                     hadGame = true;
-                    if (data.AutomaticGameProfiles)
+                    if (recoveryReadBlocksBoost)
+                    {
+                        if (!selection.IsSuppressed && (data.AutomaticGameProfiles || data.Preferences.AutoBoost))
+                            ShowBlockedBoostNotice(selection.Current);
+                    }
+                    else if (sessions.HasPendingGameQosRestore)
+                    {
+                        // The monitor retries the previous restore before starting a new boost.
+                        RefreshGameDetectionView(previous != selection.Current.InstanceKey);
+                        return;
+                    }
+                    else if (data.AutomaticGameProfiles)
                     {
                         if (!selection.IsSuppressed)
                         {
                             var next = DecideAutomatic(activeGame);
                             bool changed = !boost.Active || sessions.RestorePending || sessions.AppliedInstance != selection.Current.InstanceKey || sessions.AppliedProfile == null || sessions.AppliedProfile.Signature != next.Signature;
                             if (changed) await ApplyAutomatic(selection.Current);
-                            else await Task.Run(() => sessions.Include(selection.Current.Pids));
+                            else
+                            {
+                                var targets = selection.Current.Processes;
+                                await Task.Run(() => sessions.Include(targets));
+                            }
                         }
-                        else if (boost.Active && sessions.AppliedInstance != selection.Current.InstanceKey) await RestoreSession(false);
+                        else if (boost.Active && sessions.AppliedInstance != selection.Current.InstanceKey) await RestoreSession();
                     }
                     else if (!boost.Active && data.Preferences.AutoBoost && !selection.IsSuppressed) BeginBoost(false);
-                    else if (boost.Active) await Task.Run(() => sessions.Include(gamePids));
+                    else if (boost.Active) await Task.Run(() => sessions.Include(snapshot.AllProcesses));
                 }
                 else if (selection.ConfirmedExit)
                 {
-                    if (hadGame && boost.Active) await RestoreSession(false);
-                    hadGame = false; profileDecision = DecideAutomatic(null);
+                    if (hadGame && boost.Active && !sessions.HasPendingGameQosRestore) await RestoreSession();
+                    hadGame = false; blockedBoostNotice = null; profileDecision = DecideAutomatic(null);
                 }
                 if (data.AutomaticGameProfiles && !boost.Active) profileDecision = DecideAutomatic(activeGame);
-                if (previous != (selection.Current == null ? null : selection.Current.InstanceKey)) Navigate(page); else UpdateMetrics();
+                RefreshGameDetectionView(previous != (selection.Current == null ? null : selection.Current.InstanceKey));
             }
             catch (Exception error) { store.Log("Game detection: " + error.Message); SetStatus("Game detection: " + error.Message); }
             finally { detecting = false; }
+        }
+        private void RefreshGameDetectionView(bool gameChanged)
+        {
+            // Recovery already refreshes when a restore or boost changes its data.
+            // A game-detection update alone must keep its rows, focus and scroll position.
+            if (gameChanged && page != "Recovery") Navigate(page);
+            else UpdateMetrics();
+        }
+        private void ShowBlockedBoostNotice(RunningGame game)
+        {
+            if (blockedBoostNotice == game.InstanceKey) return;
+            blockedBoostNotice = game.InstanceKey;
+            string message = "No boost for " + game.Game.Name + ". The recovery record needs attention. Open Recovery for details.";
+            store.Log(message); SetStatus(message);
+            Notify("Boost skipped", message, click: OpenRecovery);
+        }
+        private readonly HashSet<string> protectedGamesLogged = new HashSet<string>(StringComparer.Ordinal);
+        // One Activity line per protected process instance, not one per detection tick.
+        private void LogProtectedGamesOnce(GameDetectionSnapshot snapshot)
+        {
+            foreach (string notice in GameLibrary.NewProtectedSkipNotices(snapshot, protectedGamesLogged)) store.Log(notice);
         }
         private async void DiscoverOnStart()
         {
             try
             {
                 var found = await Task.Run(() => GameLibrary.Discover()); if (closing) return;
-                foreach (var game in found) if (!data.Games.Any(g => g.Id == game.Id || (!String.IsNullOrEmpty(game.Executable) && String.Equals(g.Executable, game.Executable, StringComparison.OrdinalIgnoreCase)))) data.Games.Add(game);
+                foreach (var game in found) if (!GameLibrary.IsProtectedExecutable(game.Executable) && !data.Games.Any(g => g.Id == game.Id || (!String.IsNullOrEmpty(game.Executable) && String.Equals(g.Executable, game.Executable, StringComparison.OrdinalIgnoreCase)))) data.Games.Add(game);
                 Save(); RefreshGamesDialog(); CheckGames();
             }
             catch (Exception error) { store.Log("Startup game discovery unavailable: " + error.Message); }
@@ -514,7 +614,15 @@ namespace LawmurfTweaks
             RefreshRecordingControls();
         }
         private void Set(string key, string value) { TextBlock label; if (labels.TryGetValue(key, out label)) label.Text = value; }
-        private void RefreshPower() { try { power.Text = WindowsSystem.PowerName(new WindowsSystem().GetPowerScheme()); } catch { power.Text = "Power plan unavailable"; } }
+        private void RefreshPower()
+        {
+            try
+            {
+                power.Text = AppRuntime.ActivePowerLabel(new WindowsSystem());
+            }
+            catch { power.Text = "Power plan unavailable"; }
+            power.ToolTip = power.Text;
+        }
         private void SetStatus(string value) { status.Text = value.Length > 130 ? value.Substring(0, 127) + "…" : value; status.ToolTip = value; RefreshTray(); }
         private void Save() { store.Write("settings.json", data); selection.Invalidate(); }
         private void Open(string path) { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
@@ -533,7 +641,7 @@ namespace LawmurfTweaks
             if (launch == null) throw new ArgumentNullException("launch");
             restartAction = launch; allowPendingRecoveryRestart = allowPendingRecovery; ExitApplication();
         }
-        public void RequestExternalExit() { ExitApplication(); }
+        public void RequestExternalExit() { externalExit = true; ExitApplication(); }
         private async void ExitApplication()
         {
             if (closing || exiting) return;
@@ -542,9 +650,19 @@ namespace LawmurfTweaks
             exiting = true; busy = true; Navigate(page); SetStatus("Restoring the session before exit…");
             try
             {
-                await FinishPerformance(false);
-                if (boost.Active) await Task.Run(() => sessions.Restore());
-                if (boost.Active && !(restartAction != null && allowPendingRecoveryRestart))
+                if (externalExit)
+                {
+                    try { await FinishPerformance(false); }
+                    catch (Exception error) { store.Log("Setup asked the app to close; recording cleanup stopped: " + error.Message); }
+                    try { if (boost.Active) await Task.Run(() => sessions.Restore()); }
+                    catch (Exception error) { store.Log("Setup asked the app to close; restore stopped: " + error.Message); }
+                }
+                else
+                {
+                    await FinishPerformance(false);
+                    if (boost.Active) await Task.Run(() => sessions.Restore());
+                }
+                if (AppRuntime.ExitMustPause(externalExit, boost.Active, restartAction != null && allowPendingRecoveryRestart))
                 {
                     restartAction = null; allowPendingRecoveryRestart = false; exitRequested = false; exiting = false; busy = false; ShowWindow(); Navigate(page);
                     SetStatus("Exit paused: some session settings still need restoration. Use Restore or Administrator, then exit again."); return;
@@ -556,9 +674,17 @@ namespace LawmurfTweaks
             }
             catch (Exception error)
             {
+                if (!AppRuntime.ShowWindowOnExitProblem(externalExit))
+                {
+                    store.Log("Setup asked the app to close; closing despite: " + error.Message);
+                    try { CloseResources(); } catch (Exception closeError) { store.Log("Close after setup request: " + closeError.Message); }
+                    closing = true; Window.Close(); if (Application.Current != null) Application.Current.Shutdown(); return;
+                }
                 restartAction = null; allowPendingRecoveryRestart = false; exitRequested = false; exiting = false; busy = false; ShowWindow(); Navigate(page);
                 ResumeAfterSetupElevation();
-                ReportElevationFailure(error);
+                var blocked = error as RecoveryRecordBlockedException;
+                if (blocked == null) ReportElevationFailure(error);
+                else { SetRecoveryError(blocked, "boost-journal.json"); SetStatus(RecoveryStatusLine()); Navigate(page); }
             }
         }
         private void CloseResources()
@@ -569,7 +695,7 @@ namespace LawmurfTweaks
             if (fpsCapture != null) { var capture = fpsCapture; fpsCapture = null; Task.Run(() => capture.Dispose()); }
             if (input != null) { input.Dispose(); input = null; }
             if (tray != null) { tray.Dispose(); tray = null; }
-            store.Log("Booster closed after restoration.");
+            store.Log(AppRuntime.CloseRecoveryMessage(boost.Active || store.Exists("boost-journal.json")));
         }
         public void HandleSessionEnding(object sender, SessionEndingCancelEventArgs e)
         {

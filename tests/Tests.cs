@@ -24,6 +24,7 @@ internal static class Tests
     [STAThread]
     public static int Main()
     {
+        if (Environment.GetCommandLineArgs().Contains("--recorder-exit-probe")) return 0;
         if (Environment.GetCommandLineArgs().Contains("--preset-probe")) { System.Threading.Thread.Sleep(30000); return 0; }
         root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "artifacts", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
         Directory.CreateDirectory(root);
@@ -38,10 +39,13 @@ internal static class Tests
             Quality195Checks.Run(Check, Store, root);
             Recording195Checks.Run(Check, Store);
             Version200Checks.Run(Check, Store);
+            RecoveryStateChecks.Run(Check, Store);
+            RecoveryPanelChecks.Run(Check, Store);
             TweakTabChecks.Run(Check, Store);
             PerformanceScopeChecks.Run(Check, Store);
             GamingProcessChecks.Run(Check, Store);
             GamingPowerChecks.Run(Check, Store);
+            LiveRegressionChecks.Run(Check, Store);
             Console.WriteLine("\n" + checks + " checks passed. Fixtures and rendered views: " + root); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -132,7 +136,8 @@ internal static class Tests
         Check(system.Scheme == "original" && system.Priority == (int)ProcessPriorityClass.Normal && !service.Active, "restore returns original power and process priority");
         system = new FakeSystem(); store = Store("crash"); Start(store, system); var recovery = new BoostService(store, system, new FakeTweaks(store)); recovery.Recover();
         Check(!recovery.Active && system.Scheme == "original", "fresh service recovers an interrupted session");
-        system = new FakeSystem(); service = Start(Store("newer-values"), system); system.Scheme = "manual"; system.Priority = (int)ProcessPriorityClass.Idle; service.Restore();
+        system = new FakeSystem(); store = Store("newer-values"); service = Start(store, system); system.Scheme = "manual"; system.Priority = (int)ProcessPriorityClass.Idle;
+        service.Restore(); Check(!service.Active && !store.Exists("boost-journal.json"), "a later power plan and priority are the user's choice: restore finishes and deletes the record (2g M1)");
         Check(system.Scheme == "manual" && system.Priority == (int)ProcessPriorityClass.Idle, "newer manual power/priority changes are preserved");
         system = new FakeSystem(); service = Start(Store("reused-id"), system); system.IdentityMatches = false; service.Restore();
         Check(system.Priority == (int)ProcessPriorityClass.AboveNormal, "restoration ignores a reused process ID");
@@ -227,7 +232,10 @@ internal static class Tests
         var type = assembly.GetType("LawmurfTweaks.AppWindow"); var controller = Activator.CreateInstance(type, new object[] { storage, true });
         var window = (Window)type.GetProperty("Window").GetValue(controller, null);
         var navigation = (StackPanel)window.FindName("Navigation");
-        Check(navigation.Children.Count == 2 && ((Button)navigation.Children[0]).Content.ToString().Contains("Booster") && ((Button)navigation.Children[1]).Content.ToString().Contains("My rig"), "production navigation contains only Booster and My rig");
+        Check(navigation.Children.Count == 3 && ((Button)navigation.Children[0]).Content.ToString().Contains("Booster")
+            && ((Button)navigation.Children[1]).Content.ToString().Contains("My rig")
+            && System.Windows.Automation.AutomationProperties.GetName((Button)navigation.Children[2]) == "Recovery",
+            "production navigation lists Booster, My rig, and Recovery in order");
         var host = (StackPanel)window.FindName("PageHost"); string visible = TextOf(host);
         Check(Descendants(host).OfType<CheckBox>().Any(c => Convert.ToString(c.Tag) == "automatic-mode" && c.IsChecked == true), "automatic profile selection is enabled on the focused gaming tab");
         Check(!Descendants(host).OfType<Expander>().Any(), "booster options have no collapsed sections or submenus");

@@ -73,7 +73,7 @@ namespace LawmurfTweaks
             using (var key = Registry.CurrentUser.OpenSubKey(path, true)) if (key != null) { key.DeleteValue(name, false); key.Flush(); }
         }
     }
-    public sealed class WindowsSettingsTweaks : ITweakPlatform
+    public sealed class WindowsSettingsTweaks : ITweakPlatform, ITweakRecoveryResult
     {
         public const string Key = "windows-setting";
         private readonly IWindowsSettingsRegistry registry;
@@ -149,21 +149,24 @@ namespace LawmurfTweaks
             if (!WindowsRegistryValue.Same(registry.Read(definition.Path, definition.ValueName), applied)) throw new IOException("Windows preference write could not be verified; recovery retained.");
             Notify();
         }
-        public void Restore(TweakChange change)
+        public void Restore(TweakChange change) { RestoreAndGetSkipReason(change); }
+        public string RestoreAndGetSkipReason(TweakChange change)
         {
             if (change == null) throw new ArgumentNullException("change");
             var definition = Definition(change.Key, change.Argument);
             var original = Deserialize(change.Original); var applied = Deserialize(change.Applied);
             Validate(change, definition, original, applied);
-            if (change.NoChange) return;
+            if (change.NoChange) return "No Windows preference change was applied.";
             // Recovery intentionally ignores OS/edition eligibility: a previously
             // owned setting must still restore after an OS edition/build change.
             var current = registry.Read(definition.Path, definition.ValueName);
-            if (!WindowsRegistryValue.Same(current, applied)) return; // Preserve later user/organisation edits.
+            if (WindowsRegistryValue.Same(current, original)) { change.WasAlreadyOriginal = true; return null; }
+            if (!WindowsRegistryValue.Same(current, applied)) return change.SkipRestore(RecoveryReason.Changed, "The Windows preference changed after boost. The current value was kept.");
             if (original.Exists) registry.Write(definition.Path, definition.ValueName, original);
             else registry.Delete(definition.Path, definition.ValueName);
             if (!WindowsRegistryValue.Same(registry.Read(definition.Path, definition.ValueName), original)) throw new IOException("Windows preference restoration is pending.");
             Notify();
+            return null;
         }
         private static void Validate(TweakChange change, WindowsSettingDefinition definition, WindowsRegistryValue original, WindowsRegistryValue applied)
         {

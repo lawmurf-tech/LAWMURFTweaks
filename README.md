@@ -1,18 +1,18 @@
-# LAWMURF Tweaks — Booster Edition 2.0.0
+# LAWMURF Tweaks — Booster Edition 2.1.0
 
 Windows gaming booster with **81 gaming-focused controls**, category tabs, automatic game profiles, three boost modes, measured RAM popups and FPS recordings. The catalogue targets game CPU scheduling, power response, memory pressure, competing background activity, capture overhead and game input. Every control explains its game relevance and links a source. **All controls are available in Open, Performance and Ultimate performance**, as well as manual selections.
 
 The performance audit removed **65 entries** from the earlier 133-control candidate and added **13 gaming controls**. Explorer appearance, desktop themes, advertising/privacy switches, clipboard clearing, shell suspension, separate Game Desktop and four unrelated service targets are absent from the active catalogue. Old recovery records can still restore earlier changes.
 
-Results depend on hardware, cooling, game and background load; **no FPS or latency gain has been benchmarked or promised**. Input guards preserve gameplay continuity and pointer behaviour rather than increasing frame rate. This is an unsigned release candidate; independent Windows/game validation and signing remain in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+Results depend on hardware, cooling, game and background load; **no meaningful FPS gain was found in testing on one PC, and no FPS or latency gain is promised**. Input guards preserve gameplay continuity and pointer behaviour rather than increasing frame rate. 2.1.0 is **not code-signed**, so Windows SmartScreen may warn about an unknown publisher. Check the download's SHA-256 hash against [RELEASE-NOTES.md](RELEASE-NOTES.md) before running it. Live testing so far covers one Windows 11 PC; see [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
 
 ## Install or run portable
 
 Requires Windows 10/11 x64 and .NET Framework 4.8 or a compatible newer Framework. A .NET SDK is not required.
 
-- **Installer:** `LawmurfTweaks-Setup-2.0.0.exe`, an offline per-user installer for `%LOCALAPPDATA%\Programs\LawmurfTweaks`. Startup remains optional.
-- **Portable:** extract `LawmurfTweaks-v2.0.0-booster-win-x64.zip` and run `LawmurfTweaks.exe`.
-- **Source:** `LawmurfTweaks-v2.0.0-github-source.zip`; see [PUBLISHING.md](PUBLISHING.md). No GitHub publication happens automatically.
+- **Installer:** `LawmurfTweaks-Setup-2.1.0.exe`, an offline per-user installer for `%LOCALAPPDATA%\Programs\LawmurfTweaks`. Startup remains optional.
+- **Portable:** extract `LawmurfTweaks-v2.1.0-booster-win-x64.zip` and run `LawmurfTweaks.exe`.
+- **Source:** `LawmurfTweaks-v2.1.0-github-source.zip`; see [PUBLISHING.md](PUBLISHING.md). No GitHub publication happens automatically.
 
 Installer, portable and source packages include [the complete feature inventory](FEATURES-2.0.0.md). End-user packages include the pinned PresentMon recorder for offline use.
 
@@ -41,7 +41,7 @@ The 13 additions are:
 - **Game process:** normal memory-page priority for games whose priority was lowered, and honouring timer requests already made by a game on Windows 11.
 - **Game configuration:** Windows Game Mode and background replay recording.
 
-The nine new power controls write only AC values in a copied session plan and leave the original plan intact. They preserve the copied base plan's battery values. Selecting Gaming power plan can choose a High performance base with its own battery policy. Individual unsupported or already-configured values are reported; no unsupported value is assumed to improve performance. Lower power-saving limits can increase heat and cause thermal throttling. These controls do not overclock hardware. Compare settings on the actual machine.
+The nine new power controls write only AC values in a copied session plan and leave the original plan intact. They preserve the current plan's battery values. When combined with these controls, Gaming power plan requests 100% minimum and maximum CPU performance on AC if a high-performance plan is not already active. On its own, it switches to High performance when needed. Individual unsupported or already-configured values are reported; no unsupported value is assumed to improve performance. Lower power-saving limits can increase heat and cause thermal throttling. These controls do not overclock hardware. Compare settings on the actual machine.
 
 Memory priority is a page-retention hint, not a RAM reservation. Honouring timer requests does not create a new timer request, force a timer resolution or modify boot settings. Protected or inaccessible game processes are skipped. Process controls restore for the same PID and creation time and preserve detectable later edits.
 
@@ -89,6 +89,8 @@ FPS is application presentation cadence (`MsBetweenPresents`) on the main presen
 
 ## Recovery, data and privacy
 
+Open **Recovery** to see which changes were restored, which were skipped and which still need action. **Restore now** checks the whole session. **Retry** checks one change. The app saves the latest recovery summary so you can read the results the next time you open it.
+
 Changes are journaled locally before application. Restoration checks process PID/start time or expected settings and preserves identifiable later edits. A recovery helper can restore after an unexpected exit; its generation identifies the owning session. Pending recovery prevents replacement. Input guards release on focus loss, restore and exit, reapplying only during the active game session. Enabled accessibility features and unrelated preferences are preserved.
 
 Use **Restore** or **Ctrl+Alt+F12** to end a boost. A selected checkbox does not establish success; check Activity. Working-set trimming is a one-shot action; pages can reload when an app needs them again.
@@ -107,6 +109,14 @@ To update portable copies, exit first, replace program files and keep `Data`. Fo
 Uses Windows' .NET Framework compiler without NuGet, npm or a .NET SDK. On the first source build, `prepare-dependencies.ps1` downloads the official PresentMon executable and MIT license from pinned upstream URLs and verifies their SHA-256 hashes; later builds use that verified local cache. End-user installation is offline. The release script builds/tests the app and installer, creates portable/source archives, generates SHA-256 hashes and a manifest, then verifies final archive bytes and the embedded payload. Separate commands: `build.ps1`, `build-installer.ps1`, `package.ps1`, `package-source.ps1` and `verify-release.ps1`. See `THIRD-PARTY-NOTICES.txt` for the recorder's source, version and license.
 
 Tests use isolated fixtures and fake native mutations for mode policies, newly started processes, identity races, restoration, mode changes, setup migration/rollback and recovery. Production WPF pages and all three modes render at minimum size without showing windows. Native telemetry/snapshots are read-only. Tests do not pause live apps, change Windows settings, install the app, request UAC, open external links or launch games. Live install, startup, tray, UAC, anti-cheat compatibility and repeatable frame-time benchmarks remain independent checks. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## Publisher, licence and support
+
+- **Publisher:** LAWMURF.
+- **Licence:** MIT; see [LICENSE](LICENSE). The bundled PresentMon recorder keeps Intel's own MIT licence; see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+- **Support:** report problems or ask questions on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues). Leave out personal details, and read any diagnostics file before attaching it.
+- **Security problems:** follow [SECURITY.md](SECURITY.md). Never describe a security problem in a public issue.
+- **Signing:** releases are currently unsigned. Each release lists SHA-256 hashes so you can check the download.
 
 ## References
 

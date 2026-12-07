@@ -7,6 +7,8 @@ using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 using Lawmurf.Setup;
+using System.Windows;
+using System.Windows.Controls;
 
 internal static class InstallerTests
 {
@@ -14,12 +16,69 @@ internal static class InstallerTests
     private static string fixtures;
     private static void Check(bool value, string message) { checks++; if (!value) throw new Exception("FAIL: " + message); }
     private static void Throws<T>(Action action, string message) where T : Exception { try { action(); } catch (T) { checks++; return; } throw new Exception("FAIL: " + message); }
-    public static int Main()
+    [STAThread]
+    public static int Main(string[] args)
     {
-        fixtures = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fixtures", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)); Directory.CreateDirectory(fixtures);
-        try { PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); LegacyRecorderUpgradeChecks(); PreviousRecorderReceiptChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures); return 0; }
+        if (args.SequenceEqual(new[] { "--cleanup-probe" })) { System.Threading.Thread.Sleep(30000); return 0; }
+        try
+        {
+            string fixtureParent = args.Length == 0 ? Path.GetTempPath() : Path.GetFullPath(args[0]);
+            fixtures = Path.Combine(fixtureParent, "i-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(fixtures);
+            PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); LegacyRecorderUpgradeChecks(); PreviousRecorderReceiptChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); FinishAndCleanupChecks();
+            Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures);
+            return 0;
+        }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
+    private static void FinishAndCleanupChecks()
+    {
+        var window = new SetupWindow(Payload(), true, Tuple.Create((InstallReceipt)null, (string)null));
+        var grid = (Grid)window.Content;
+        var controls = grid.Children.OfType<Grid>().Single().Children.OfType<Button>().ToList();
+        var cancel = controls.Single(button => Equals(button.Content, "Cancel"));
+        Check(cancel.Visibility == Visibility.Visible, "uninstall offers Cancel before removal");
+        string cleanupLog = null;
+        UninstallWorkerCleanup.TryStart(() => { throw new System.ComponentModel.Win32Exception(5, "fixture launch blocked"); },
+            message => cleanupLog = message);
+        Check(cleanupLog != null && cleanupLog.Contains("fixture launch blocked"), "a blocked cleaner launch is logged and returns to uninstall");
+        UninstallWorkerCleanup.TryStart(() => null, message => { throw new IOException("fixture log unavailable"); });
+        window.CompleteOperation();
+        Check(cancel.Visibility == Visibility.Collapsed && !cancel.IsEnabled
+            && controls.Single(button => Equals(button.Content, "Finish")).IsDefault,
+            "completed removal offers only Finish");
+        window.Close();
+        var launch = SetupWindow.OpenInstalledApp(fixtures);
+        Check(launch.FileName == Path.Combine(fixtures, InstallIdentity.AppFile) && launch.Arguments == "--installed --open-window",
+            "Finish explicitly opens the installed app window");
+        string folder = Path.Combine(fixtures, "LawmurfTweaks-Uninstall-" + Guid.NewGuid().ToString("N"));
+        string helper = Path.Combine(folder, InstallIdentity.UninstallerFile);
+        Directory.CreateDirectory(folder); File.WriteAllText(helper, "fake worker");
+        Throws<IOException>(() => UninstallWorkerCleanup.AfterExit(helper, Path.GetDirectoryName(fixtures), 1, 1),
+            "worker cleanup rejects an executable outside its designated directory");
+        var executable = typeof(InstallerTests).Assembly.Location;
+        using (var worker = Process.Start(new ProcessStartInfo(executable, "--cleanup-probe") { UseShellExecute = false, CreateNoWindow = true }))
+        {
+            try
+            {
+                using (var cleaner = Process.Start(UninstallWorkerCleanup.AfterExit(helper, fixtures, worker.Id, worker.StartTime.ToUniversalTime().Ticks)))
+                {
+                    Check(!cleaner.WaitForExit(600) && File.Exists(helper), "cleanup waits while the fake worker is running");
+                    worker.Kill(); worker.WaitForExit(5000);
+                    Check(cleaner.WaitForExit(9000) && cleaner.ExitCode == 0 && !Directory.Exists(folder),
+                        "cleanup removes the temporary executable and folder after the fake worker exits");
+                }
+            }
+            finally { if (!worker.HasExited) worker.Kill(); }
+        }
+        Directory.CreateDirectory(folder); File.WriteAllText(helper, "fake worker");
+        var unrelated = Path.Combine(folder, "keep.txt"); File.WriteAllText(unrelated, "keep");
+        using (var worker = Process.GetCurrentProcess())
+        using (var cleaner = Process.Start(UninstallWorkerCleanup.AfterExit(helper, fixtures, worker.Id, worker.StartTime.ToUniversalTime().Ticks - 1)))
+            Check(cleaner.WaitForExit(9000) && cleaner.ExitCode == 0 && !File.Exists(helper) && File.Exists(unrelated),
+                "cleanup does not wait on a reused PID and preserves unrelated files");
+    }
+
     private static VerifiedPayload Payload(string content = "release")
     {
         string json; byte[] zip = Archive(InstallIdentity.PayloadNames.ToDictionary(n => n, n => Encoding.UTF8.GetBytes(n + ":" + content)), out json); return new VerifiedPayload(zip, json);
@@ -174,6 +233,7 @@ internal static class InstallerTests
             Directory.Delete(fullLink, false);
         }
         Check(File.ReadAllText(personal) == "preserve target" && Directory.Exists(target), "nonrecursive fixture cleanup removes only the junction leaf");
+        Console.WriteLine("PASSED junction capability fixture.");
     }
     private static void FailureChecks()
     {
@@ -181,7 +241,7 @@ internal static class InstallerTests
         Throws<IOException>(() => f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }), "registration failure reports an install failure");
         Check(!Directory.Exists(f.Root) && !f.Platform.Registered && f.Platform.Restores == 1, "failed first install rolls back files and integration state");
         Check(!f.Platform.StartMenu && !f.Platform.Desktop && f.Platform.Version == null, "failed first registration leaves no newly created shortcut or release metadata");
-        f = new Fixture("failed-update"); f.Engine.Install(Payload("baseline"), new byte[] { 1, 2 }, new InstallChoices { StartMenu = false, Desktop = true }, m => { }); var baseline = InstallIdentity.OwnedNames.ToDictionary(n => n, n => File.ReadAllBytes(Path.Combine(f.Root, n)));
+        f = new Fixture("update"); f.Engine.Install(Payload("baseline"), new byte[] { 1, 2 }, new InstallChoices { StartMenu = false, Desktop = true }, m => { }); var baseline = InstallIdentity.OwnedNames.ToDictionary(n => n, n => File.ReadAllBytes(Path.Combine(f.Root, n)));
         f.Platform.FailRegister = true;
         Throws<IOException>(() => f.Engine.Install(Payload("new"), new byte[] { 3, 4 }, new InstallChoices(), m => { }), "failed update is reported");
         Check(baseline.All(p => File.ReadAllBytes(Path.Combine(f.Root, p.Key)).SequenceEqual(p.Value)) && f.Platform.Registered, "failed update restores every owned original byte and prior registration");

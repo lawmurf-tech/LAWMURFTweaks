@@ -28,6 +28,9 @@ namespace LawmurfTweaks
         private readonly bool boosted;
         private ElevatedFrameRecorder(NamedPipeServerStream connection, bool isBoosted) { pipe = connection; boosted = isBoosted; }
         public static IFrameRecorder Start(string gameKey, string gameName, string applicationName, int pid, long ticks, bool boosted)
+        { return Start(applicationName, pid, ticks, boosted, Process.Start); }
+        // The launcher is replaceable so checks can simulate a declined UAC prompt.
+        internal static IFrameRecorder Start(string applicationName, int pid, long ticks, bool boosted, Func<ProcessStartInfo, Process> launch)
         {
             string name = "Lawmurf-Record-" + Guid.NewGuid().ToString("N"), token = Guid.NewGuid().ToString("N");
             var security = new PipeSecurity();
@@ -35,25 +38,24 @@ namespace LawmurfTweaks
             security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
             var connection = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 4096, 4096, security);
             var capture = new ElevatedFrameRecorder(connection, boosted);
-            WaitHandle connected = null;
+            Task connected = null;
             try
             {
-                var waiting = connection.BeginWaitForConnection(null, null);
-                connected = waiting.AsyncWaitHandle;
                 string owner;
                 using (var current = Process.GetCurrentProcess()) owner = current.Id.ToString(CultureInfo.InvariantCulture) + " " + current.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture);
                 string args = "--recording-worker " + AppRuntime.QuoteArgument(name) + " " + token + " " + pid.ToString(CultureInfo.InvariantCulture) + " " + ticks.ToString(CultureInfo.InvariantCulture) + " " + AppRuntime.QuoteArgument(applicationName) + " " + owner;
-                capture.worker = Process.Start(new ProcessStartInfo(typeof(ElevatedFrameRecorder).Assembly.Location, args) { UseShellExecute = true, Verb = WindowsTweaks.IsAdministrator ? "" : "runas", WindowStyle = ProcessWindowStyle.Hidden });
+                capture.worker = launch(new ProcessStartInfo(typeof(ElevatedFrameRecorder).Assembly.Location, args) { UseShellExecute = true, Verb = WindowsTweaks.IsAdministrator ? "" : "runas", WindowStyle = ProcessWindowStyle.Hidden });
                 if (capture.worker == null) throw new InvalidOperationException("The Windows recording permission helper did not start.");
+                // Create the pipe before launch, but queue the wait only after elevation is accepted.
+                connected = connection.WaitForConnectionAsync();
                 var timeout = Stopwatch.StartNew();
-                while (!connected.WaitOne(200))
+                while (!connected.Wait(200))
                 {
                     bool exited = false;
                     try { exited = capture.worker.HasExited; } catch (System.ComponentModel.Win32Exception) { }
                     if (exited) throw new IOException("The recording permission helper stopped before connecting.");
                     if (timeout.Elapsed.TotalSeconds >= 30) throw new TimeoutException("The recording permission helper did not connect. Try Start recording again.");
                 }
-                connection.EndWaitForConnection(waiting);
                 capture.reader = new StreamReader(connection, Encoding.UTF8, false, 4096, true);
                 capture.writer = new StreamWriter(connection, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
                 var input = capture.reader;
@@ -64,8 +66,14 @@ namespace LawmurfTweaks
                 if (ready[1] != "READY") throw new InvalidOperationException(ready[1] != null && ready[1].StartsWith("ERROR:", StringComparison.Ordinal) ? ready[1].Substring(6) : "The FPS recorder could not start.");
                 return capture;
             }
-            catch { capture.Close(); throw; }
-            finally { if (connected != null) connected.Close(); }
+            catch
+            {
+                capture.Close(); // Cancels a pending connection; the task owns its completion.
+                if (connected != null)
+                    connected.ContinueWith(task => { var observed = task.Exception; }, CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                throw;
+            }
         }
         public void SetBoosted(bool value) { if (value != boosted) mixed = true; }
         public PerformanceRun Complete()

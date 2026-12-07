@@ -28,12 +28,14 @@ namespace LawmurfTweaks
 
         private void BoosterPage()
         {
+            var recoveryBanner = RecoveryBanner();
+            if (recoveryBanner != null) { host.Children.Add(recoveryBanner); host.Children.Add(Gap(10)); }
             CompactHeading("Game booster", "RAM & PC optimisation · " + TweakCatalog.Options.Count + " controls · hover a setting for details.");
             var automatic = new CheckBox { Content = T("Choose tweaks automatically", 12, Text, true), IsChecked = data.AutomaticGameProfiles, IsEnabled = !busy, Tag = "automatic-mode", Margin = new Thickness(0) };
-            automatic.Click += (s, e) => SetAutomaticMode(automatic.IsChecked == true);
+            OnToggle(automatic, () => SetAutomaticMode(automatic.IsChecked == true));
             var restore = B(busy ? "Working…" : "Restore", RequestRestore); restore.IsEnabled = !busy && boost.Active; restore.Padding = new Thickness(15, 8, 15, 8);
             var action = B(boost.Active ? "Boost active" : data.AutomaticGameProfiles ? "Boost detected game" : "Boost now", () => BeginBoost(false), true);
-            action.IsEnabled = !busy && !boost.Active && (!data.AutomaticGameProfiles || activeGame != null); action.Padding = new Thickness(15, 8, 15, 8);
+            action.IsEnabled = !recoveryReadBlocksBoost && !busy && !boost.Active && (!data.AutomaticGameProfiles || activeGame != null); action.Padding = new Thickness(15, 8, 15, 8);
             var modePicker = ModePicker(data.BoostMode, data.AutomaticGameProfiles && !busy, SetBoostMode);
             host.Children.Add(Columns(new[] { 1.0, 1.0 }, Row(automatic, Inset(modePicker, 10)), Row(action, Inset(restore, 8)))); host.Children.Add(Gap(9));
 
@@ -118,7 +120,7 @@ namespace LawmurfTweaks
             var check = new CheckBox { Content = title, IsChecked = definition.Read(EditablePreferences()), Tag = definition.Id, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
                 IsEnabled = editable, IsHitTestVisible = editable, Focusable = editable, ToolTip = detail };
             System.Windows.Automation.AutomationProperties.SetName(check, definition.Title + (automaticChoice ? " in " + BoostModes.Get(modeId).Name : " in manual settings"));
-            check.Click += (s, e) => {
+            OnToggle(check, () => {
                 if (!CanEditMode || automaticChoice != data.AutomaticGameProfiles || (automaticChoice && modeId != EffectiveModeId()))
                 { check.IsChecked = definition.Read(EditablePreferences()); check.IsEnabled = CanEditMode; SetStatus("Restore the current boost before editing. Changes apply to the selected mode only."); return; }
                 bool enabled = check.IsChecked == true;
@@ -131,7 +133,7 @@ namespace LawmurfTweaks
                     SetStatus(automaticChoice ? BoostModes.Get(modeId).Name + " choice saved. It runs automatically on the next game boost; Keep apps running exceptions take precedence." : "Manual tweak choice saved.");
                 }
                 catch (Exception error) { check.IsChecked = definition.Read(EditablePreferences()); Error(error); }
-            };
+            });
             return new Border { Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 5, 3), Background = Brush("#111111"), BorderBrush = Brush("#333333"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(0), Child = check, ToolTip = detail };
         }
         private void Recommended()
@@ -210,7 +212,7 @@ namespace LawmurfTweaks
             if (!data.AutomaticGameProfiles)
             {
                 var auto = new CheckBox { Content = T("Auto-boost my manual selections", 11), IsChecked = data.Preferences.AutoBoost, IsEnabled = !busy && !boost.Active };
-                auto.Click += (s, e) => { if (!CanEditGameLibrary) { auto.IsChecked = data.Preferences.AutoBoost; return; } data.Preferences.AutoBoost = auto.IsChecked == true; Save(); }; panel.Children.Add(auto); panel.Children.Add(Gap(5));
+                OnToggle(auto, () => { if (!CanEditGameLibrary) { auto.IsChecked = data.Preferences.AutoBoost; return; } if (data.Preferences.AutoBoost == (auto.IsChecked == true)) return; data.Preferences.AutoBoost = auto.IsChecked == true; Save(); }); panel.Children.Add(auto); panel.Children.Add(Gap(5));
             }
             var ordered = data.Games.OrderBy(g => g.Name).ToList(); int pages = Math.Max(1, (ordered.Count + 4) / 5); gamesDialogPage = Math.Max(0, Math.Min(gamesDialogPage, pages - 1));
             if (ordered.Count == 0) panel.Children.Add(T("No extra executables tracked yet. Automatic recognised-game detection remains available.", 12, Muted));
@@ -222,7 +224,7 @@ namespace LawmurfTweaks
                 var set = SmallButton("Set .exe", () => {
                     if (!CanEditGameLibrary) return;
                     var dialog = new OpenFileDialog { Filter = "Executable (*.exe)|*.exe", CheckFileExists = true };
-                    if (dialog.ShowDialog(gamesDialog) == true && CanEditGameLibrary) { string previousPath = captured.Executable; captured.Executable = dialog.FileName; try { Save(); } catch { captured.Executable = previousPath; throw; } RefreshGamesDialog(); }
+                    if (dialog.ShowDialog(gamesDialog) == true && CanEditGameLibrary && !RefuseProtectedGame(dialog.FileName)) { string previousPath = captured.Executable; captured.Executable = dialog.FileName; try { Save(); } catch { captured.Executable = previousPath; throw; } RefreshGamesDialog(); }
                 }); set.Tag = "game-set-exe-" + game.Id;
                 var remove = SmallButton("Remove", () => {
                     if (!CanEditGameLibrary) return;
@@ -296,7 +298,7 @@ namespace LawmurfTweaks
             try
             {
                 var found = await Task.Run(() => GameLibrary.Discover()); int added = 0;
-                foreach (var game in found) if (!data.Games.Any(g => g.Id == game.Id || (!String.IsNullOrEmpty(game.Executable) && String.Equals(g.Executable, game.Executable, StringComparison.OrdinalIgnoreCase)))) { data.Games.Add(game); added++; }
+                foreach (var game in found) if (!GameLibrary.IsProtectedExecutable(game.Executable) && !data.Games.Any(g => g.Id == game.Id || (!String.IsNullOrEmpty(game.Executable) && String.Equals(g.Executable, game.Executable, StringComparison.OrdinalIgnoreCase)))) { data.Games.Add(game); added++; }
                 Save(); SetStatus(added + " extra game(s) added. Confirm their gameplay executables.");
             }
             catch (Exception error) { Error(error); }
@@ -307,16 +309,26 @@ namespace LawmurfTweaks
             if (busy || boost.Active) return;
             var dialog = new OpenFileDialog { Title = "Choose the actual game executable", Filter = "Executable (*.exe)|*.exe", CheckFileExists = true };
             if (dialog.ShowDialog(gamesDialog ?? Window) != true) return;
-            if (!CanEditGameLibrary) return;
+            if (!CanEditGameLibrary || RefuseProtectedGame(dialog.FileName)) return;
             if (!data.Games.Any(g => String.Equals(g.Executable, dialog.FileName, StringComparison.OrdinalIgnoreCase))) data.Games.Add(new Game { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileNameWithoutExtension(dialog.FileName), Executable = dialog.FileName, Platform = "Manual" });
             Save(); RefreshGamesDialog(); Navigate("Booster");
         }
-        private void RestartElevated()
+        // M3: protected/system programs (cmd.exe, explorer.exe, launchers, anything in the Windows folder) are never games.
+        private bool RefuseProtectedGame(string path)
         {
-            if (busy) return; Save();
+            string refusal = GameLibrary.ProtectedGameRefusal(path);
+            if (refusal == null) return false;
+            SetStatus(refusal); store.Log(refusal);
+            if (!inspectionOnly) MessageBox.Show(gamesDialog ?? Window, refusal, "Not a game", MessageBoxButton.OK, MessageBoxImage.Information);
+            return true;
+        }
+        private void RestartElevated() { Elevate(false); }
+        private void Elevate(bool openRecovery)
+        {
+            if (inspectionOnly || busy) return; Save();
             using (var current = Process.GetCurrentProcess())
             {
-                var info = new ProcessStartInfo(current.MainModule.FileName, "--wait-for " + current.Id + " " + current.StartTime.ToUniversalTime().Ticks + " --data-dir " + AppRuntime.QuoteArgument(store.DirectoryPath)) { UseShellExecute = true, Verb = "runas" };
+                var info = new ProcessStartInfo(current.MainModule.FileName, "--wait-for " + current.Id + " " + current.StartTime.ToUniversalTime().Ticks + " --data-dir " + AppRuntime.QuoteArgument(store.DirectoryPath) + (openRecovery ? " --recovery" : "") + (openWindow ? " --open-window" : "")) { UseShellExecute = true, Verb = "runas" };
                 RequestRestart(() => { using (var next = Process.Start(info)) if (next == null) throw new InvalidOperationException("The administrator session could not start."); }, true);
             }
         }

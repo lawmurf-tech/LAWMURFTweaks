@@ -42,7 +42,7 @@ namespace LawmurfTweaks
         { return Item(id, title, detail, ProcessorGroup.ToString(), setting, value, source); }
         private static GamingPowerDefinition Item(string id, string title, string detail, string group, string setting, uint value, string source)
         {
-            return new GamingPowerDefinition { Id = id, Title = title, Description = detail + " Only AC values are changed in the copied session plan; the chosen base plan's battery values and your original plan are preserved. Unsupported or already-configured settings are reported separately. No FPS gain is promised.", SourceUrl = source,
+            return new GamingPowerDefinition { Id = id, Title = title, Description = detail + " Only AC values are changed in the copied session plan; your current plan's battery values and your original plan are preserved. Unsupported or already-configured settings are reported separately. No FPS gain is promised.", SourceUrl = source,
                 Group = new Guid(group), Setting = new Guid(setting), Value = value };
         }
     }
@@ -61,10 +61,27 @@ namespace LawmurfTweaks
         void Delete(Guid scheme);
     }
 
-    public sealed class GamingPowerTweaks : ITweakPlatform
+    public sealed class GamingPowerTweaks : ITweakPlatform, ITweakRecoveryResult
     {
+        internal const string SessionPlanName = "LAWMURF gaming session";
+        internal static readonly Guid CpuMinimum = new Guid("893dee8e-2bef-41e0-89c6-b55d0929964c");
+        internal static readonly Guid CpuMaximum = new Guid("bc5038f7-23e0-4960-96da-33abaf5935ec");
         private readonly IGamingPowerPlatform platform;
-        public GamingPowerTweaks(IGamingPowerPlatform platform = null) { this.platform = platform ?? new NativeGamingPowerPlatform(); }
+        private readonly Storage store;
+        public GamingPowerTweaks(IGamingPowerPlatform platform = null, Storage store = null)
+        { this.platform = platform ?? new NativeGamingPowerPlatform(); this.store = store; }
+
+        internal static string CreatedPlanFile(Guid scheme) { return "session-power-plan-" + scheme.ToString("N") + ".json"; }
+        internal static void ForgetCreatedPlan(Storage store, Guid scheme)
+        {
+            if (store == null) return;
+            try { store.Delete(CreatedPlanFile(scheme)); }
+            catch (IOException error) { store.Log("Could not clear the temporary plan receipt: " + error.Message); }
+            catch (UnauthorizedAccessException error) { store.Log("Could not clear the temporary plan receipt: " + error.Message); }
+        }
+
+        private void DeleteCopy(Guid scheme)
+        { platform.Delete(scheme); ForgetCreatedPlan(store, scheme); }
         public TweakChange Prepare(string key, int pid, string argument)
         {
             if (key != "power-session") throw new InvalidOperationException("Unknown session power action.");
@@ -76,18 +93,25 @@ namespace LawmurfTweaks
         public void Apply(TweakChange change)
         {
             var request = Validate(change);
-            Guid target = new Guid(request.Target), original = new Guid(change.Original), source = original;
+            Guid target = new Guid(request.Target), original = new Guid(change.Original);
             change.Details = new List<string>();
             if (!String.Equals(platform.GetActiveScheme(), original.ToString(), StringComparison.OrdinalIgnoreCase) || platform.Exists(target))
             { change.NoChange = true; change.Details.Add("Session power controls skipped: the active plan or target changed before apply."); return; }
+            // Start with the user's plan, including its battery (DC) settings.
+            platform.Duplicate(original, target);
+            // Keep the generated GUID independently of the recovery journal before activation.
+            if (store != null) store.Write(CreatedPlanFile(target), target.ToString());
+            platform.Rename(target);
+            int changed = 0;
             if (request.HighPerformance)
             {
-                Guid performance = new Guid(WindowsSystem.PerformanceScheme);
-                if (platform.Exists(performance)) source = performance;
-                else change.Details.Add("High performance base plan unavailable; copying the current plan instead.");
+                if (WindowsSystem.IsHighPerformancePlan(original.ToString(), platform as IPowerSchemeNames)) change.Details.Add("High performance: your plan is already a high-performance plan; unchanged.");
+                else
+                {
+                    changed += ApplyOne(target, GamingPowerCatalog.ProcessorGroup, CpuMinimum, 100, "High performance CPU floor (AC)", change.Details) ? 1 : 0;
+                    changed += ApplyOne(target, GamingPowerCatalog.ProcessorGroup, CpuMaximum, 100, "High performance CPU maximum (AC)", change.Details) ? 1 : 0;
+                }
             }
-            platform.Duplicate(source, target); platform.Rename(target);
-            int changed = source != original ? 1 : 0;
             if (request.UnparkCores) changed += ApplyOne(target, GamingPowerCatalog.ProcessorGroup, new Guid("0cc5b647-c1df-4637-891a-dec35c318583"), 100, "CPU core unparking", change.Details) ? 1 : 0;
             if (request.DisableCpuIdle) changed += ApplyOne(target, GamingPowerCatalog.ProcessorGroup, new Guid("5d76a2ca-e8c0-402f-a133-2158492d58ad"), 1, "CPU idle-state control", change.Details) ? 1 : 0;
             foreach (string id in (request.PowerControls ?? new List<string>()).Distinct(StringComparer.Ordinal))
@@ -98,14 +122,14 @@ namespace LawmurfTweaks
             }
             if (changed == 0)
             {
-                platform.Delete(target); change.NoChange = true;
+                DeleteCopy(target); change.NoChange = true;
                 change.Details.Add("No supported session power values needed changing; the current power plan stayed active."); return;
             }
             // Re-check before activating the copy so an intervening user choice
             // is not silently replaced after preparing individual settings.
             if (!String.Equals(platform.GetActiveScheme(), original.ToString(), StringComparison.OrdinalIgnoreCase))
             {
-                platform.Delete(target); change.NoChange = true;
+                DeleteCopy(target); change.NoChange = true;
                 change.Details.Add("Session power controls skipped: another power plan was selected during apply."); return;
             }
             platform.Activate(target);
@@ -136,13 +160,31 @@ namespace LawmurfTweaks
                 details.Add(name + ": skipped; " + error.Message); return false;
             }
         }
-        public void Restore(TweakChange change)
+        public void Restore(TweakChange change) { RestoreAndGetSkipReason(change); }
+        public string RestoreAndGetSkipReason(TweakChange change)
         {
             var request = Validate(change);
-            if (change.NoChange) return;
+            if (change.NoChange) return "No session power plan change was applied.";
             Guid target = new Guid(request.Target), original = new Guid(change.Original);
-            if (String.Equals(platform.GetActiveScheme(), target.ToString(), StringComparison.OrdinalIgnoreCase)) platform.Activate(original);
-            if (platform.Exists(target)) platform.Delete(target);
+            string active = platform.GetActiveScheme();
+            bool restoredPlan = String.Equals(active, target.ToString(), StringComparison.OrdinalIgnoreCase);
+            if (restoredPlan)
+            {
+                platform.Activate(original);
+                active = original.ToString();
+            }
+            bool sessionCopyExisted = platform.Exists(target);
+            if (sessionCopyExisted) DeleteCopy(target);
+            else ForgetCreatedPlan(store, target);
+            // A plan the user picked after the boost stays active; only "back how you had it" when it really is.
+            if (String.Equals(active, original.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                change.WasAlreadyOriginal = !restoredPlan && !sessionCopyExisted;
+                return null;
+            }
+            return change.SkipRestore(RecoveryReason.Changed, sessionCopyExisted
+                ? "A different power plan was selected after boost. The session copy was removed and the active plan was kept."
+                : "A different power plan is active and the session copy is gone. The active plan was kept.");
         }
         private static PlanRequest Validate(TweakChange change)
         {
@@ -167,7 +209,7 @@ namespace LawmurfTweaks
         }
     }
 
-    public sealed class NativeGamingPowerPlatform : IGamingPowerPlatform
+    public sealed class NativeGamingPowerPlatform : IGamingPowerPlatform, IPowerSchemeNames
     {
         [DllImport("powrprof.dll")] private static extern uint PowerDuplicateScheme(IntPtr root, ref Guid source, ref IntPtr target);
         [DllImport("powrprof.dll")] private static extern uint PowerDeleteScheme(IntPtr root, ref Guid scheme);
@@ -177,6 +219,7 @@ namespace LawmurfTweaks
         [DllImport("powrprof.dll")] private static extern uint PowerEnumerate(IntPtr root, IntPtr scheme, IntPtr subgroup, uint access, uint index, byte[] buffer, ref uint size);
         private static void Check(uint result) { if (result != 0) throw new Win32Exception((int)result); }
         public string GetActiveScheme() { return new WindowsSystem().GetPowerScheme(); }
+        public string GetPowerSchemeName(string guid) { return new WindowsSystem().GetPowerSchemeName(guid); }
         public bool Exists(Guid scheme) { return PlanExists(scheme); }
         public static bool PlanExists(Guid expected)
         {
@@ -194,7 +237,7 @@ namespace LawmurfTweaks
             finally { Marshal.FreeHGlobal(initial); }
         }
         public void Rename(Guid scheme)
-        { byte[] name = Encoding.Unicode.GetBytes("LAWMURF gaming session\0"); Check(PowerWriteFriendlyName(IntPtr.Zero, ref scheme, IntPtr.Zero, IntPtr.Zero, name, (uint)name.Length)); }
+        { byte[] name = Encoding.Unicode.GetBytes(GamingPowerTweaks.SessionPlanName + "\0"); Check(PowerWriteFriendlyName(IntPtr.Zero, ref scheme, IntPtr.Zero, IntPtr.Zero, name, (uint)name.Length)); }
         public uint? ReadAc(Guid scheme, Guid group, Guid setting)
         {
             uint value, result = PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, out value);

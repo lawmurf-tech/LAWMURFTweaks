@@ -16,8 +16,8 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("LAWMURF Tweaks Setup")]
 [assembly: AssemblyProduct("LAWMURF Tweaks")]
 [assembly: AssemblyCompany("LAWMURF")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
 
 namespace Lawmurf.Setup
 {
@@ -49,6 +49,7 @@ namespace Lawmurf.Setup
                     int pid = Int32.Parse(Required(args, "--wait-pid")); long ticks = Int64.Parse(Required(args, "--wait-startticks"));
                     try { using (var owner = Process.GetProcessById(pid)) if (owner.StartTime.ToUniversalTime().Ticks == ticks && !owner.WaitForExit(10000)) throw new IOException("The original uninstaller is still running. Close it and retry."); }
                     catch (ArgumentException) { }
+                    UninstallWorkerCleanup.Start(Assembly.GetExecutingAssembly().Location);
                 }
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                 app.Run(new SetupWindow(payload, args.Contains("--uninstall-worker"))); return 0;
@@ -79,13 +80,18 @@ namespace Lawmurf.Setup
             if (engine.ReadReceipt() == null) throw new IOException("No recognised installation was found.");
             string temp = Path.Combine(Path.GetTempPath(), "LawmurfTweaks-Uninstall-" + Guid.NewGuid().ToString("N"));
             InstallSafety.NoReparse(temp); Directory.CreateDirectory(temp);
-            string helper = Path.Combine(temp, InstallIdentity.UninstallerFile); byte[] original = File.ReadAllBytes(source); InstallSafety.Write(helper, original);
-            if (InstallSafety.Hash(File.ReadAllBytes(helper)) != InstallSafety.Hash(original)) throw new IOException("Uninstall helper verification failed.");
-            using (var current = Process.GetCurrentProcess())
+            string helper = Path.Combine(temp, InstallIdentity.UninstallerFile);
+            try
             {
-                var info = new ProcessStartInfo(helper, "--uninstall-worker --wait-pid " + current.Id + " --wait-startticks " + current.StartTime.ToUniversalTime().Ticks) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = temp };
-                using (var worker = Process.Start(info)) if (worker == null) throw new IOException("The uninstall helper could not start.");
+                byte[] original = File.ReadAllBytes(source); InstallSafety.Write(helper, original);
+                if (InstallSafety.Hash(File.ReadAllBytes(helper)) != InstallSafety.Hash(original)) throw new IOException("Uninstall helper verification failed.");
+                using (var current = Process.GetCurrentProcess())
+                {
+                    var info = new ProcessStartInfo(helper, "--uninstall-worker --wait-pid " + current.Id + " --wait-startticks " + current.StartTime.ToUniversalTime().Ticks) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = temp };
+                    using (var worker = Process.Start(info)) if (worker == null) throw new IOException("The uninstall helper could not start.");
+                }
             }
+            catch { UninstallWorkerCleanup.RemoveUnlaunched(temp); throw; }
             return 0;
         }
     }
@@ -93,18 +99,31 @@ namespace Lawmurf.Setup
     {
         private readonly VerifiedPayload payload;
         private readonly bool uninstall;
+        private readonly bool upgrading;
         private readonly TextBlock heading, detail, status, location;
         private readonly CheckBox startMenu, desktop, launch;
         private readonly Button primary, cancel;
         private bool working, complete;
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
         public SetupWindow(VerifiedPayload source, bool removing)
+            : this(source, removing, ReadExisting()) { }
+
+        private static Tuple<InstallReceipt, string> ReadExisting()
+        {
+            try
+            {
+                var engine = new InstallEngine(InstallIdentity.InstalledDirectory, Path.GetDirectoryName(InstallIdentity.InstalledDirectory), new WindowsIntegration());
+                return Tuple.Create(engine.ReadReceipt(), (string)null);
+            }
+            catch (Exception error) { return Tuple.Create((InstallReceipt)null, error.Message); }
+        }
+
+        internal SetupWindow(VerifiedPayload source, bool removing, Tuple<InstallReceipt, string> installState)
         {
             payload = source; uninstall = removing;
-            InstallReceipt existing = null; string receiptError = null;
-            try { existing = new InstallEngine(InstallIdentity.InstalledDirectory, Path.GetDirectoryName(InstallIdentity.InstalledDirectory), new WindowsIntegration()).ReadReceipt(); }
-            catch (Exception error) { receiptError = error.Message; }
-            bool updating = existing != null;
+            InstallReceipt existing = installState.Item1;
+            string receiptError = installState.Item2;
+            bool updating = existing != null; upgrading = updating;
             Title = uninstall ? "Remove LAWMURF Tweaks" : "LAWMURF Tweaks Setup"; Width = MinWidth = 760; Height = MinHeight = 600; ResizeMode = ResizeMode.NoResize;
             Background = Brushes.Black; Foreground = Brushes.White; FontFamily = new FontFamily("Segoe UI"); WindowStartupLocation = WindowStartupLocation.CenterScreen;
             using (var icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("Lawmurf.ico"))
@@ -121,7 +140,7 @@ namespace Lawmurf.Setup
             startMenu.Margin = new Thickness(0, 21, 0, 9); desktop.Margin = new Thickness(0, 0, 0, 9); launch.Margin = new Thickness(0, 0, 0, 9);
             if (!uninstall) { body.Children.Add(startMenu); body.Children.Add(desktop); body.Children.Add(launch); }
             else { var kept = Text("KEPT ON THIS PC\n" + InstallIdentity.UserDataDirectory + "\nSettings, tracked games and recovery records are preserved.", 11, "#AAAAAA"); kept.Margin = new Thickness(0, 21, 0, 9); body.Children.Add(kept); }
-            status = Text(receiptError ?? "No changes have been made. The running app must restore and exit before setup can continue.", 11, "#AAAAAA"); status.Margin = new Thickness(0, 16, 0, 0); body.Children.Add(status);
+            status = Text(receiptError ?? "No changes have been made. If the app is running, setup will ask it to restore and close first.", 11, "#AAAAAA"); status.Margin = new Thickness(0, 16, 0, 0); body.Children.Add(status);
             var footer = new Grid(); footer.ColumnDefinitions.Add(new ColumnDefinition()); footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetRow(footer, 2); grid.Children.Add(footer);
             var version = Text("VERSION " + InstallIdentity.Version + "  ·  PER-USER INSTALL", 9, "#777777"); version.VerticalAlignment = VerticalAlignment.Center; footer.Children.Add(version);
             cancel = Button("Cancel", false); cancel.Click += (s, e) => Close(); Grid.SetColumn(cancel, 1); footer.Children.Add(cancel);
@@ -135,7 +154,7 @@ namespace Lawmurf.Setup
             {
                 if (!uninstall && launch.IsChecked == true)
                 {
-                    try { Process.Start(new ProcessStartInfo(Path.Combine(InstallIdentity.InstalledDirectory, InstallIdentity.AppFile), "--installed") { UseShellExecute = true, WorkingDirectory = InstallIdentity.InstalledDirectory }); }
+                    try { using (var app = Process.Start(OpenInstalledApp(InstallIdentity.InstalledDirectory))) { } }
                     catch (Exception error) { status.Text = "Installation succeeded. The app could not open: " + error.Message; launch.IsChecked = false; return; }
                 }
                 Close(); return;
@@ -166,12 +185,28 @@ namespace Lawmurf.Setup
                         finally { mutex.ReleaseMutex(); }
                     }
                 });
-                complete = true; heading.Text = uninstall ? "App removed." : "You’re ready.";
-                detail.Text = uninstall ? "Your settings and recovery data were kept. You can reinstall later." : "LAWMURF Tweaks is installed. Open it to complete first-time setup.";
-                primary.Content = "Finish"; cancel.Visibility = Visibility.Collapsed; launch.IsEnabled = !uninstall;
+                CompleteOperation();
             }
             catch (Exception error) { status.Text = error.Message; primary.Content = "Retry"; startMenu.IsEnabled = desktop.IsEnabled = launch.IsEnabled = !uninstall; }
-            finally { working = false; primary.IsEnabled = cancel.IsEnabled = true; }
+            finally
+            {
+                working = false; primary.IsEnabled = true; cancel.IsEnabled = !complete;
+                if (complete) primary.Focus();
+            }
+        }
+        internal static ProcessStartInfo OpenInstalledApp(string directory)
+        {
+            return new ProcessStartInfo(Path.Combine(directory, InstallIdentity.AppFile), "--installed --open-window")
+                { UseShellExecute = true, WorkingDirectory = directory };
+        }
+        internal void CompleteOperation()
+        {
+            complete = true;
+            heading.Text = uninstall ? "App removed." : "You’re ready.";
+            detail.Text = uninstall ? "Your settings and recovery data were kept. You can reinstall later." : (upgrading ? "LAWMURF Tweaks is updated. Your settings and tracked games were kept." : "LAWMURF Tweaks is installed. Open it to complete first-time setup.");
+            primary.Content = "Finish"; primary.IsDefault = true;
+            cancel.IsEnabled = false; cancel.Visibility = Visibility.Collapsed;
+            launch.IsEnabled = !uninstall;
         }
         private static Task RunSta(Action action)
         {

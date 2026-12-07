@@ -1,3 +1,52 @@
+# Release checklist — 2.1.0 recovery revision
+
+Validation date: **2026-12-07**. Status: **unsigned release (build 2h); the owner confirmed the licence, publisher name and unsigned release on 2026-12-07**. Pushing and publishing are the project owner's decisions.
+
+## Automated candidate checks
+
+- [x] `build.ps1 -Test`: **1,492 app checks passed** for build 2h.
+- [x] `build-installer.ps1`: **87 installer checks passed**, including the physical junction fixture and verification of all seven embedded files.
+- [x] Independent review of the first 2h draft: the game QoS restore was OK. One P1 was found in plan deletion: a user's plan with the same name could be deleted. The fix deletes only a plan whose recorded ID matches, and the author's fixtures cover it.
+- [ ] Independent review of the final recorded-ID plan-deletion fix.
+- [x] Second reviewer: a fresh rebuild of the source differed from the candidate only in build stamps. No new code findings were reported.
+- [x] Release packaging used the exact live-tested app and installer without rebuilding. `verify-release.ps1` checked the hashes, versions, portable ZIP, source exclusions and installer payload.
+
+## Live checks on one Windows 11 PC (5–7 December 2026)
+
+- [x] Upgrade from 2.0.0 shows the upgrade wording and keeps settings and tracked games (2h and 2g).
+- [x] Repair while the app is running (2f).
+- [x] Uninstall removes the program folder, uninstall key, Run value and shortcut, and keeps the data folder (2h).
+- [x] Boost restores itself after the game closes: 4/4 targeted and 6/6 boosted benchmark runs, with no journal left (2h). Watchdog-marker clearing wasn't reported separately.
+- [x] App FPS recording with a real DirectX game: recording 041e75d1, 162.27 average FPS, valid (2h).
+- [x] The session power plan is copied from the user's plan, with DC settings unchanged, and is deleted on restore (2f).
+- [x] Settings save when changed in the settings dialog, custom mode and manual mode (2f). UI Automation toggles are covered by automated tests only. Not tested with a screen reader or Voice Access.
+- [x] Protected programs are refused as games, and a saved `cmd.exe` starts no session (2g).
+- [x] Setup stops and keeps a pending recovery record (2g, rated Partial because the log wording contradicted itself). The 2h log change wasn't rechecked.
+- [x] FFXIV benchmark showed no meaningful difference. Earlier build: 24 PresentMon FPS runs covering all modes. 2h: 9 score-only runs without Open, P +1.36% and U +0.43%.
+- [ ] PID reuse during a restore (automated fixture only).
+- [ ] Automatic game-restore retry on real hardware (automated fixture only).
+- [ ] **Switch to Balanced** removing the recorded temporary plan on 2h (automated fixture only).
+- [ ] Stop tracking (automated tests only).
+- [ ] The helper restores a second boost after the app is ended abruptly (2h; not run live).
+- [ ] Upgrade while 2.0.0 has a change it can't restore.
+- [ ] Superposition, and a PresentMon FPS comparison between modes on 2h (these needed Administrator prompts).
+- [ ] Clean-machine install, Windows 10, and the 39 Windows compatibility rows not yet tested in item 3.
+
+## Release preparation
+
+The source ZIP is built from the release commit, so it includes `LICENSE`. The app, installer and portable ZIP are the tested 2h files and aren't rebuilt.
+
+- [x] Release wording prepared for an unsigned 2.1.0: the release notes say it isn't code-signed and list the SHA-256 hashes of the installer, portable ZIP and app (2026-12-07).
+- [x] Licence, publisher and support wording added: MIT licence (copyright LAWMURF), publisher LAWMURF, support through GitHub Issues, and SECURITY.md pointing to private vulnerability reporting, which is turned on after the push (2026-12-07).
+- [x] Before pushing, the project owner confirmed (2026-12-07) the MIT licence with "Copyright (c) 2026 LAWMURF", the publisher name LAWMURF and releasing 2.1.0 unsigned. Once the repository is public, the licence can't be withdrawn from copies people have already taken.
+- [ ] Push `main` and the `v2.1.0` tag, then record the result of **Windows build and checks**.
+- [ ] When the owner decides to publish, make the repository public if it isn't already, and check that Issues are turned on. Private vulnerability reporting, the Issues links and the release downloads only work for other people on a public repository.
+- [ ] Turn on private vulnerability reporting in the repository's security settings, then set the repository's **Watch** setting to include security alerts so reports reach the owner.
+- [ ] Create the GitHub release from the `v2.1.0` tag by uploading the tested files: the installer, portable ZIP, source ZIP, `SHA256SUMS.txt` and `release-manifest.json`. Use the 2.1.0 section of RELEASE-NOTES.md as the description. Don't use **Prepare draft GitHub release** for 2.1.0, because it rebuilds from source and its files wouldn't match the tested hashes.
+- [ ] Later builds: include `LICENSE` in the installer and portable ZIP. If the app is ever signed, build the installer from the signed app, sign the installer, regenerate the archives and hashes, update the release notes and re-run `verify-release.ps1`.
+
+---
+
 # Release checklist — 2.0.0 gaming performance revision
 
 Validation date: **2026-11-05**. Status: **unsigned candidate, verified locally**. The revised application suite passed **1,264 checks**, and installer staging passed **74 checks** (1,338 total). The earlier 133-control candidate has been replaced by the gaming-focused 81-control catalogue. Mutation tests use fakes or isolated staging: no host boost, host installation, UAC prompt, live game benchmark, signing or publication was performed. Older validation records below are historical.

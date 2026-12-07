@@ -51,7 +51,7 @@ namespace LawmurfTweaks
             return result;
         }
     }
-    public sealed class GamingProcessPolicies : ITweakPlatform
+    public sealed class GamingProcessPolicies : ITweakPlatform, ITweakRecoveryResult
     {
         private readonly IGamingProcessSystem system;
         public GamingProcessPolicies(IGamingProcessSystem platform = null) { system = platform ?? new WindowsGamingProcessSystem(); }
@@ -73,19 +73,23 @@ namespace LawmurfTweaks
             if (target == null || !target.Eligible || target.StartTicks != change.StartTicks) { change.NoChange = true; return; }
             if (!system.CompareAndSet(change.Key, change.Pid, change.StartTicks, original, applied)) change.NoChange = true;
         }
-        public void Restore(TweakChange change)
+        public void Restore(TweakChange change) { RestoreAndGetSkipReason(change); }
+        public string RestoreAndGetSkipReason(TweakChange change)
         {
-            if (change != null && change.NoChange) return;
+            if (change != null && change.NoChange) return "No game process policy change was applied.";
             uint[] original, applied; Snapshots(change, out original, out applied);
-            var current = system.Read(change.Key, change.Pid, change.StartTicks); if (current == null) return;
-            var desired = GamingProcessPolicyRules.RestoreValues(change.Key, current, original, applied); if (desired == null) return;
-            if (!system.CompareAndSet(change.Key, change.Pid, change.StartTicks, current, desired))
-            {
-                var after = system.Read(change.Key, change.Pid, change.StartTicks);
-                if (after == null) return;
-                var pending = GamingProcessPolicyRules.RestoreValues(change.Key, after, original, applied);
-                if (pending != null && !pending.SequenceEqual(after)) throw new IOException("Game process policy restoration is pending.");
-            }
+            var current = system.Read(change.Key, change.Pid, change.StartTicks);
+            if (current == null) return change.SkipRestore(RecoveryReason.TargetGone, "The original game process is no longer available.");
+            if (current.SequenceEqual(original)) { change.WasAlreadyOriginal = true; return null; }
+            var desired = GamingProcessPolicyRules.RestoreValues(change.Key, current, original, applied);
+            if (desired == null) return change.SkipRestore(RecoveryReason.Changed, "The game process policy changed after boost. The current value was kept.");
+            if (system.CompareAndSet(change.Key, change.Pid, change.StartTicks, current, desired)) return null;
+
+            var after = system.Read(change.Key, change.Pid, change.StartTicks);
+            if (after == null) return change.SkipRestore(RecoveryReason.TargetGone, "The original game process is no longer available.");
+            var pending = GamingProcessPolicyRules.RestoreValues(change.Key, after, original, applied);
+            if (pending != null && !pending.SequenceEqual(after)) throw new IOException("Game process policy restoration is pending.");
+            return after.SequenceEqual(original) || pending != null ? null : change.SkipRestore(RecoveryReason.Changed, "The game process policy changed during restore. The current value was kept.");
         }
         private static void Snapshots(TweakChange change, out uint[] original, out uint[] applied)
         {

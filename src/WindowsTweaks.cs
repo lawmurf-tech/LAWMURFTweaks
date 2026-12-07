@@ -18,17 +18,23 @@ namespace LawmurfTweaks
         void Apply(TweakChange change);
         void Restore(TweakChange change);
     }
+    public interface ITweakRecoveryResult
+    {
+        // Null means the original state is in place. A skip reason means no restore was performed.
+        string RestoreAndGetSkipReason(TweakChange change);
+    }
     public interface IGameInputTweaks
     {
         void SetFocus(TweakChange change, bool foregroundGame);
     }
-    public sealed class WindowsTweaks : ITweakPlatform, IGameInputTweaks
+    public sealed class WindowsTweaks : ITweakPlatform, IGameInputTweaks, ITweakRecoveryResult
     {
         private readonly Func<bool> foregroundGame;
         private readonly WindowsSettingsTweaks windowsSettings = new WindowsSettingsTweaks();
-        private readonly GamingPowerTweaks gamingPower = new GamingPowerTweaks();
+        private readonly GamingPowerTweaks gamingPower;
         private readonly GamingProcessPolicies gamePolicies = new GamingProcessPolicies();
-        public WindowsTweaks(Func<bool> foregroundGame = null) { this.foregroundGame = foregroundGame; }
+        public WindowsTweaks(Func<bool> foregroundGame = null, Storage store = null)
+        { this.foregroundGame = foregroundGame; gamingPower = new GamingPowerTweaks(store: store); }
         public static readonly Dictionary<string, string> AllowedServices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "WSearch", "Windows Search indexing" }, { "PcaSvc", "Program Compatibility Assistant" }, { "DiagTrack", "Connected User Experiences" },
             { "Spooler", "Print Spooler (printing unavailable)" }, { "MapsBroker", "Downloaded Maps Manager" }, { "Fax", "Fax service" }
@@ -60,6 +66,7 @@ namespace LawmurfTweaks
         [DllImport("psapi.dll", SetLastError = true)] private static extern bool EmptyWorkingSet(IntPtr process);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
         [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
+        [DllImport("ntdll.dll")] private static extern uint RtlNtStatusToDosError(int status);
         [DllImport("user32.dll", SetLastError = true)] private static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint flags);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
@@ -185,71 +192,105 @@ namespace LawmurfTweaks
                 }
             }
         }
-        public void Restore(TweakChange c)
+        public void Restore(TweakChange change) { RestoreAndGetSkipReason(change); }
+        public string RestoreAndGetSkipReason(TweakChange c)
         {
-            if (WindowsSettingsTweaks.IsKey(c.Key)) { windowsSettings.Restore(c); return; }
-            if (GamingProcessPolicies.IsKey(c.Key)) { gamePolicies.Restore(c); return; }
-            if (c.Key == "power-session") { gamingPower.Restore(c); return; }
-            if (c.NoChange) return;
-            if (c.Key == "game-qos") { GameProcessTweaks.Restore(c); return; }
-            if (IsAccessibilityTweak(c.Key) || c.Key == "mouse-acceleration") { SetFocus(c, false); return; }
+            if (WindowsSettingsTweaks.IsKey(c.Key)) return windowsSettings.RestoreAndGetSkipReason(c);
+            if (GamingProcessPolicies.IsKey(c.Key)) return gamePolicies.RestoreAndGetSkipReason(c);
+            if (c.Key == "power-session") return gamingPower.RestoreAndGetSkipReason(c);
+            if (c.NoChange) return "No change was applied.";
+            if (c.Key == "game-qos") return GameProcessTweaks.RestoreAndGetSkipReason(c);
+            if (IsAccessibilityTweak(c.Key) || c.Key == "mouse-acceleration") return UpdateFocus(c, false);
             if (c.Key == "service")
             {
                 if (!AllowedServices.ContainsKey(c.Argument) && c.Argument != "wuauserv" && c.Argument != "SysMain") throw new InvalidOperationException("Service is outside the recovery allowlist.");
                 using (var service = new ServiceController(c.Argument))
-                {
-                    if (service.Status == ServiceControllerStatus.StopPending) service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(4));
-                    if (service.Status == ServiceControllerStatus.Stopped) { service.Start(); service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(4)); }
-                } return;
+                    return RestoreService(new WindowsServiceControl(service), c);
             }
-            if (c.Key == "trim" || !SameProcess(c)) return;
+            if (c.Key == "trim") return "Working-set trimming has no setting to restore.";
+            if (!SameProcess(c)) return c.SkipRestore(RecoveryReason.TargetGone, "The original process is no longer available.");
+            if (c.Key != "suspend" && c.Key != "explorer") return "No restoration action is defined for this record.";
             using (var process = Process.GetProcessById(c.Pid))
             {
-                switch (c.Key)
-                {
-                    case "suspend": case "explorer":
-                        if (c.ApplyCompleted || HasSuspendedThreads(process))
-                        { int status = NtResumeProcess(process.Handle); if (status < 0 && HasSuspendedThreads(process)) throw new Win32Exception("Windows refused process resume (NTSTATUS " + status.ToString("X8") + ")."); } break;
-                }
+                if (!c.ApplyCompleted && !HasSuspendedThreads(process)) return "No suspended threads were found in the original process.";
+                int status = NtResumeProcess(process.Handle);
+                if (status < 0 && HasSuspendedThreads(process)) throw new Win32Exception((int)RtlNtStatusToDosError(status), "Windows refused process resume (NTSTATUS " + status.ToString("X8") + ").");
+                return null;
             }
         }
-        public void SetFocus(TweakChange c, bool foregroundGame)
+        public void SetFocus(TweakChange change, bool foregroundGame) { UpdateFocus(change, foregroundGame); }
+        private string UpdateFocus(TweakChange c, bool foregroundGame)
         {
             if (c == null) throw new ArgumentNullException("c");
-            if (c.NoChange) return;
+            if (c.NoChange) return "No Windows input change was applied.";
+            const string changed = "The Windows input setting changed after boost. The current value was kept.";
             if (IsAccessibilityTweak(c.Key))
             {
                 uint[] original = Deserialize<uint[]>(c.Original), applied = Deserialize<uint[]>(c.Applied);
                 ValidateAccessibilityState(c.Key, original); ValidateAccessibilityState(c.Key, applied);
                 uint[] state = ReadAccessibility(c.Key);
-                if (!state.SequenceEqual(foregroundGame ? original : applied)) return;
+                                if (!state.SequenceEqual(foregroundGame ? original : applied))
+                {
+                    if (!state.SequenceEqual(original)) return c.SkipRestore(RecoveryReason.Changed, changed);
+                    c.WasAlreadyOriginal = true;
+                    return null;
+                }
                 uint[] target;
                 if (foregroundGame)
                 {
                     target = InputTweakRules.AccessibilityShortcutValues(state);
-                    if (target == null) return;
+                    if (target == null) return null;
                     if (!target.SequenceEqual(applied)) throw new InvalidDataException("Invalid accessibility tweak journal.");
                 }
                 else target = original;
                 if (!state.SequenceEqual(target)) WriteAccessibility(c.Key, target);
-                return;
+                return null;
             }
             if (c.Key == "mouse-acceleration")
             {
                 int[] original = Deserialize<int[]>(c.Original), applied = Deserialize<int[]>(c.Applied);
                 ValidateMouseState(original); ValidateMouseState(applied);
                 int[] state = ReadMouse();
-                if (!state.SequenceEqual(foregroundGame ? original : applied)) return;
-                int[] target;
+                                if (!state.SequenceEqual(foregroundGame ? original : applied))
+                {
+                    if (!state.SequenceEqual(original)) return c.SkipRestore(RecoveryReason.Changed, changed);
+                    c.WasAlreadyOriginal = true;
+                    return null;
+                }
+                int[] target = original;
                 if (foregroundGame)
                 {
                     target = InputTweakRules.MouseAccelerationValues(state);
-                    if (target == null) return;
+                    if (target == null) return null;
                     if (!target.SequenceEqual(applied)) throw new InvalidDataException("Invalid mouse tweak journal.");
                 }
-                else target = original;
                 if (!state.SequenceEqual(target)) WriteMouse(target);
             }
+            return null;
+        }
+        // Separated from ServiceController so every Windows service state can be checked with a fake.
+        internal static string RestoreService(IServiceControl service, TweakChange c)
+        {
+            var wait = TimeSpan.FromSeconds(4);
+            var status = service.Status;
+            if (status == ServiceControllerStatus.StopPending || status == ServiceControllerStatus.StartPending
+                || status == ServiceControllerStatus.ContinuePending || status == ServiceControllerStatus.PausePending)
+            {
+                // Windows is still moving this service. Wait briefly for it to settle, then decide.
+                var settled = status == ServiceControllerStatus.StopPending ? ServiceControllerStatus.Stopped : ServiceControllerStatus.Running;
+                try { service.WaitForStatus(settled, wait); }
+                catch (System.ServiceProcess.TimeoutException) { }
+                status = service.Status;
+            }
+            if (status == ServiceControllerStatus.Running) { c.WasAlreadyOriginal = true; return null; }
+            if (status == ServiceControllerStatus.Stopped)
+            {
+                service.Start(); service.WaitForStatus(ServiceControllerStatus.Running, wait);
+                return null;
+            }
+            // Still starting, pausing or paused: 2.0.0 left these alone, but they are not a user's
+            // deliberate change after the boost, so keep the record and offer Retry as "busy".
+            throw new System.TimeoutException("Windows is still changing this service (" + status + ").");
         }
         private static bool IsAccessibilityTweak(string key)
         { return key == "sticky" || key == "filter" || key == "toggle"; }
@@ -351,5 +392,20 @@ namespace LawmurfTweaks
         { if (state == null || state.Length != 3) throw new InvalidDataException("Invalid mouse state."); }
         public static bool PlanExists(Guid expected)
         { return NativeGamingPowerPlatform.PlanExists(expected); }
+    }
+
+    internal interface IServiceControl
+    {
+        ServiceControllerStatus Status { get; }
+        void WaitForStatus(ServiceControllerStatus status, TimeSpan timeout);
+        void Start();
+    }
+    internal sealed class WindowsServiceControl : IServiceControl
+    {
+        private readonly ServiceController service;
+        public WindowsServiceControl(ServiceController service) { this.service = service; }
+        public ServiceControllerStatus Status { get { service.Refresh(); return service.Status; } }
+        public void WaitForStatus(ServiceControllerStatus status, TimeSpan timeout) { service.WaitForStatus(status, timeout); }
+        public void Start() { service.Start(); }
     }
 }

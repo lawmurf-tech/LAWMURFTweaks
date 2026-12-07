@@ -193,7 +193,7 @@
                     <Button x:Name="HideToTrayButton" Style="{StaticResource Nav}" Content="Run in background" ToolTip="Keep game detection running in the notification area"/>
                     <Button x:Name="DataFolderButton" Style="{StaticResource Nav}" Content="App data" ToolTip="Open your settings, recovery records and activity log"/>
                     <Button x:Name="ExitButton" Style="{StaticResource Nav}" Content="Exit app" ToolTip="Restore booster changes and exit"/>
-                    <TextBlock Text="v2.0.0" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
+                    <TextBlock Text="v2.1.0" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -205,7 +205,7 @@
                     <Button x:Name="RecordingButton" Content="Start recording" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="190,0,0,0" Padding="12,7" FontSize="11" ToolTip="Record FPS and system RAM, CPU and GPU readings. Saves whether tweaks were on."/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <TextBlock x:Name="BackgroundLabel" Text="Setup required" FontSize="10" Foreground="#AAAAAA" VerticalAlignment="Center" Margin="0,0,15,0"/>
-                        <Border BorderBrush="#444444" BorderThickness="1" Background="#111111" CornerRadius="0" Padding="11,6"><TextBlock x:Name="PowerLabel" Text="Detecting power plan" Foreground="#FFFFFF" FontSize="10"/></Border>
+                        <Border BorderBrush="#444444" BorderThickness="1" Background="#111111" CornerRadius="0" Padding="11,6"><TextBlock x:Name="PowerLabel" MaxWidth="160" TextTrimming="CharacterEllipsis" Text="Detecting power plan" Foreground="#FFFFFF" FontSize="10"/></Border>
                     </StackPanel>
                 </Grid>
             </Border>

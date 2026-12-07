@@ -47,7 +47,8 @@ namespace LawmurfTweaks
                         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                         AppWindow window = null;
                         app.DispatcherUnhandledException += (s, e) => { storage.Log("Error: " + e.Exception); if (window != null) window.ShowWindow(); MessageBox.Show(e.Exception.Message, "Action could not be completed", MessageBoxButton.OK, MessageBoxImage.Warning); e.Handled = true; };
-                        window = new AppWindow(storage, false, args.Contains("--background"));
+                        window = new AppWindow(storage, false, args.Contains("--background"), args.Contains("--open-window"));
+                        if (args.Contains("--recovery")) window.SelectRecoveryPage();
                         app.SessionEnding += window.HandleSessionEnding;
                         using (var channel = new AppInstanceChannel(directory,
                             () => { if (!app.Dispatcher.HasShutdownStarted) app.Dispatcher.BeginInvoke(new Action(window.ShowWindow)); },
@@ -81,7 +82,11 @@ namespace LawmurfTweaks
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }
             string expectedGeneration = storage.Exists(marker) ? storage.Read<string>(marker, () => null) : legacyGeneration;
-            if (String.IsNullOrWhiteSpace(expectedGeneration)) { storage.Log("Recovery helper has no owned session record; startup recovery remains available."); return 1; }
+            if (String.IsNullOrWhiteSpace(expectedGeneration))
+            {
+                if (!storage.Exists("boost-journal.json")) { storage.Delete(marker); return 0; }
+                storage.Log("Recovery helper has no owned session record; startup recovery remains available."); return 1;
+            }
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 try

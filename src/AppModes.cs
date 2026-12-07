@@ -107,12 +107,12 @@ namespace LawmurfTweaks
                     var check = new CheckBox { Content = T(definition.Title, 12, Text, true), IsChecked = definition.Read(decision.Options), IsEnabled = CanEditMode,
                         Tag = "mode-" + definition.Id, Margin = new Thickness(0, 2, 0, 3), ToolTip = detail };
                     System.Windows.Automation.AutomationProperties.SetName(check, definition.Title + " in " + BoostModes.Get(modeId).Name);
-                    check.Click += (s, e) => {
+                    OnToggle(check, () => {
                         if (!CanEditMode) { note.Text = "Restore the current boost before changing mode choices."; render(); return; }
                         bool enabled = check.IsChecked == true;
                         if (enabled && captured.Irreversible && !Confirm("Clearing the clipboard discards its current contents at every boost using this mode. This cannot be undone. Enable it?", "Clear clipboard")) { check.IsChecked = false; return; }
                         drafts[modeId].Set(captured.Id, enabled); render();
-                    };
+                    });
                     var description = T(detail, 10, Muted); description.Margin = new Thickness(23, 0, 0, 0);
                     list.Children.Add(new Border { Child = Stack(check, description), Padding = new Thickness(10), Margin = new Thickness(0, 0, 4, 6), Background = Brush("#111111"), BorderBrush = Brush("#333333"), BorderThickness = new Thickness(1), ToolTip = detail });
                 }

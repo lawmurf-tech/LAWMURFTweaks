@@ -1,3 +1,104 @@
+# LAWMURF Tweaks 2.1.0
+
+Prepared on **7 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**; see *Checking your download* below. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
+
+2.1.0 makes recovery after a boost clearer and more reliable. It adds no new tweaks: the catalogue is still the 81 controls from 2.0.0. Settings and tracked games carry over when you upgrade. If the installed version still has a change it can't restore, setup stops without changing anything. Open the app, choose **Restore**, then run setup again.
+
+Requires Windows 10/11 x64 and .NET Framework 4.8 or a compatible newer Framework. It has been tested live on one Windows 11 PC only. Windows 10 and other hardware haven't been tested.
+
+## What's new
+
+- **Recovery page.** After a boost, each Windows change the app made is listed as Restored, Pending restore, Skipped (with a reason) or Retry available. Each row shows the value **Before** the boost and the value the boost set. It doesn't read the current value back from Windows. A banner, a sidebar badge and a tray icon marker appear when something still needs restoring. **Restore now** retries everything, and a row's **Retry** tries just that change.
+- **Stop tracking.** If Windows refuses to put a setting back even when the app runs as Administrator, you can confirm that the app should stop tracking it. The app changes nothing in Windows when you do this. It's offered for Windows settings only, not for games, apps or services.
+- **Last-session summary.** A short summary is kept after everything is restored, so you can still see what happened.
+- **Damaged recovery records.** A damaged or incomplete record no longer shows a raw error. The app keeps the file, explains the problem and offers **Set aside**. If the boost's power plan, "LAWMURF gaming session", is still active, Set aside asks you to choose **Switch to Balanced** or **Keep the current plan**. It never guesses which plan you had before.
+- **Your changes are kept.** If you change the power plan or a game's priority during a boost, recovery keeps your choice and notes it in Activity. This is no longer treated as an error.
+
+## Fixes found by live testing
+
+- Programs that are part of Windows, such as `cmd.exe`, and the app's other protected programs are never boosted and can't be added as games. Before changing a game's priority or power-throttling setting, the app checks it is still the same game.
+- Declining the Windows permission prompt for FPS recording no longer crashes the app.
+- The "LAWMURF gaming session" power plan is copied from your own active plan, so your battery and other power settings stay the same. This was checked live on an earlier 2.1.0 build.
+- When a game closes, its boost is restored by itself, even if the closed game takes a moment to disappear completely. If restoring the game's settings can't finish straight away, the app tries again automatically: after about 2 seconds at first, then at most every 30 seconds.
+- Setup asks a running app to restore and close. If a recovery record is still pending, setup stops and keeps it, so nothing is lost.
+- **Switch to Balanced** deletes the "LAWMURF gaming session" plan only when the app recorded that plan's ID. Your own plans with the same name are kept.
+- Settings checkboxes now save however they're changed, including by accessibility tools. Automated tests check this with Windows UI Automation, and the settings were checked live by clicking. It hasn't been tried with a screen reader or Voice Access yet.
+- Activity explains more clearly when a priority was already set, a power plan was restored and recovery finished. Setup's wording now fits upgrades. The uninstaller cleans up its temporary folder, and leftover crash-recovery files are cleared.
+
+## Performance
+
+Every boost mode was benchmarked with the FINAL FANTASY XIV Dawntrail benchmark on one PC. **No mode gave a meaningful speed-up.**
+
+- **Earlier 2.1.0 build, 24 runs measured with PresentMon:** no measurable change in average FPS in any mode (all within ±2%). 1% lows vary more, so that test can only rule out changes bigger than about 5%. That build also handled power plans differently in some modes.
+- **This build, 9 benchmark-score runs:** Performance scored about 1.4% higher than no boost in each of three rounds. That is below the 2% we count as meaningful. Ultimate showed no clear difference. Three runs per mode can't measure differences this small precisely, and Open mode wasn't included.
+
+LAWMURF Tweaks does not promise extra FPS. Results depend on the PC, the game and what else is running. To compare on your own PC, use **Start recording**. Windows will ask for Administrator permission, and nothing is recorded without it.
+
+## Validation
+
+- **Automated:** 1,492 app checks and 87 installer checks passed, including a check that all seven files inside the installer match the tested build.
+- **Live, on one Windows 11 test PC, 5–7 December 2026 (this build unless stated):**
+  - Upgrade from 2.0.0 kept settings and tracked games.
+  - Uninstall removed the program, uninstall entry, startup entry and Start Menu shortcut, and kept the data folder.
+  - The boost restored itself after the game closed in 4 of 4 targeted runs and 6 of 6 boosted benchmark runs.
+  - FPS recording worked with a real DirectX game: 55,793 frames, 162.27 average FPS, a valid recording.
+  - Repair while the app was running passed on an earlier 2.1.0 build.
+  - Setup stopped and kept a pending recovery record on an earlier 2.1.0 build.
+
+## Known limitations / not verified live
+
+None of these has been tested live on this build (2h), and most haven't been tested live on any build. An earlier 2.1.0 build did have a PresentMon FPS comparison (see *Performance*). Automated tests cover the first four.
+
+- **PID reuse:** another program reusing a closed game's process number during a restore.
+- **The automatic restore retry.**
+- **Switch to Balanced** removing the "LAWMURF gaming session" plan.
+- **Stop tracking.**
+- **The background helper restoring a later game's boost** if the app closes unexpectedly.
+- **PresentMon and Superposition:** a PresentMon FPS comparison between modes, and the Superposition benchmark.
+- **A clean-machine install.**
+
+Also not tested live yet:
+
+- upgrading while 2.0.0 has a change it can't restore;
+- Windows 10 and any PC other than the one Windows 11 test PC;
+- screen readers and Voice Access.
+
+The final change that limits plan deletion to the recorded plan ID has automated tests but hasn't had its own independent review.
+
+## Known issues
+
+- If the uninstaller's temporary folder is locked during cleanup, it can be left behind. The uninstall itself completes.
+- If the app didn't record the "LAWMURF gaming session" plan's ID, **Switch to Balanced** leaves that plan in Power Options. You can delete it there.
+- The Recovery badge in the sidebar can show "0" while the page says Recovery needs attention.
+- With a screen reader, the sidebar's Recovery button can lose its name on the Recovery page, and rows can read out a hidden "Some details weren't recorded" message.
+- Some Recovery wording is misleading. A skipped priority row can show "Before: High · Boost set: Above normal". Ultimate Performance can appear as "Custom plan". Services that need Administrator are described as "Windows blocked this during the boost".
+- One recovery message can appear twice in the log at shutdown.
+- Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
+- The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
+
+## Release files
+
+- `LawmurfTweaks-Setup-2.1.0.exe`: offline per-user installer.
+- `LawmurfTweaks-v2.1.0-booster-win-x64.zip`: portable app, control inventory and recorder.
+- `LawmurfTweaks-v2.1.0-github-source.zip`: source, tests, inventory and workflows.
+- `SHA256SUMS.txt` and `release-manifest.json`: hashes and validation records.
+
+The unsigned app and installer are the exact files tested live. They weren't rebuilt for release. They were built before the `LICENSE` file was added, so the installer and portable ZIP don't contain it, and their README has no publisher or support section. The licence and those details are in the source ZIP and the repository. If the files are ever signed, they change, so signed copies need new hashes and an updated note.
+
+## Checking your download
+
+This release isn't code-signed, so Windows SmartScreen may say the publisher is unknown. Before running a file, check that its SHA-256 hash matches this list. In PowerShell, run `Get-FileHash "$HOME\Downloads\LawmurfTweaks-Setup-2.1.0.exe" -Algorithm SHA256`, changing the folder if you saved the file somewhere else. PowerShell shows the hash in capital letters, which is fine.
+
+| File | SHA-256 |
+| --- | --- |
+| `LawmurfTweaks-Setup-2.1.0.exe` | `0afcc3a07df32ced7d0537af2c84eb515aed376c24225c19dca2132f5e0a46e3` |
+| `LawmurfTweaks-v2.1.0-booster-win-x64.zip` | `6427955553fb7fd388adf3681290f392cf3d5cfb33da95d879bf891ae7e7c781` |
+| `LawmurfTweaks.exe` (inside the installer and the portable ZIP) | `bd35c5322b188e4e23a420ff7d857b4f7f20750ca92aac20c36a1dbaa7daa6d0` |
+
+The source ZIP's hash is in `SHA256SUMS.txt`. It can't be listed here because the source ZIP contains these notes. If a hash doesn't match, don't run the file, and report it on the Issues page.
+
+---
+
 # LAWMURF Tweaks 2.0.0
 
 Prepared on **5 November 2026** as a local, unsigned gaming-performance candidate.

@@ -35,11 +35,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'app.config') -Destination ($output + '.config') -Force
 if (-not $SkipTests) {
     $testOutput = Join-Path $artifacts 'InstallerTests.exe'
-    $testArguments = $common + @('/target:exe', ('/out:' + $testOutput))
-    $testSources = @((Join-Path $projectRoot 'installer\InstallerCore.cs'), (Join-Path $projectRoot 'installer\WindowsIntegration.cs'), (Join-Path $projectRoot 'installer\tests\InstallerTests.cs'))
+    $testArguments = $common + @('/target:exe', '/main:InstallerTests', ('/out:' + $testOutput))
+    $testSources = $sources + @(Join-Path $projectRoot 'installer\tests\InstallerTests.cs')
     & $compiler @testArguments @testSources
     if ($LASTEXITCODE -ne 0) { throw 'Installer test compilation failed.' }
-    & $testOutput
+    # Keep staging paths short enough for the installer's .NET Framework file APIs.
+    & $testOutput $dist
     if ($LASTEXITCODE -ne 0) { throw 'Installer tests failed.' }
 }
 $verifyReport = Join-Path $artifacts 'bundle-verification.txt'

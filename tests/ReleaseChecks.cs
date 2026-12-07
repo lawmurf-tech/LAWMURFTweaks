@@ -46,7 +46,7 @@ public static class ReleaseChecks
         var controller = Activator.CreateInstance(type, new object[] { storage, true });
         var main = (Window)type.GetProperty("Window").GetValue(controller, null);
         var serializer = new JavaScriptSerializer(); var dataField = type.GetField("data", BindingFlags.Instance | BindingFlags.NonPublic);
-        string baseline = serializer.Serialize(dataField.GetValue(controller));
+        string baseline = SettingsSnapshot(serializer, dataField.GetValue(controller));
         try
         {
             Check(main.FindName("SettingsButton") is Button && main.FindName("HideToTrayButton") is Button && main.FindName("ExitButton") is Button, "window exposes settings, background and explicit exit controls");
@@ -67,7 +67,7 @@ public static class ReleaseChecks
                 bool requestAdministrator = administrator.IsEnabled;
                 Check(administrator.IsChecked == false && administrator.IsEnabled == !WindowsTweaks.IsAdministrator && !String.IsNullOrWhiteSpace(AutomationProperties.GetName(administrator)), "administrator access is an explicit named choice, defaults off and is unavailable when already elevated");
                 if (requestAdministrator) Select(setup, "setup-administrator", true);
-                Check(serializer.Serialize(dataField.GetValue(controller)) == baseline && !ExitOrRestartRequested(type, controller), "staging administrator access neither commits settings nor requests a restart");
+                Check(SettingsSnapshot(serializer, dataField.GetValue(controller)) == baseline && !ExitOrRestartRequested(type, controller), "staging administrator access neither commits settings nor requests a restart");
                 Click(setup, "setup-next");
                 CheckDialog(Check, setup, Path.Combine(artifactRoot, "release-first-run-4.png"), "first-run background preferences");
                 Check(Find<CheckBox>(setup, "desktop-background").IsChecked == true && Find<CheckBox>(setup, "desktop-startup").IsChecked == false && Find<CheckBox>(setup, "desktop-minimized").IsChecked == false, "first-run desktop controls display the conservative startup defaults");
@@ -86,9 +86,9 @@ public static class ReleaseChecks
                 string summary = TextOf((DependencyObject)setup.Content);
                 Check(summary.Contains("Manual control") && summary.Contains("Start with Windows") && summary.Contains("Start hidden") && summary.Contains("COMPETITIVE SETTINGS") && summary.Contains("ACCESS"), "setup review reflects the actual staged profile, competitive guidance, access and desktop preferences");
                 Check(Find<Button>(setup, "setup-finish").IsDefault && Find<Button>(setup, "setup-back").IsEnabled, "setup exposes an explicit Finish action and allows returning before commit");
-                Check(serializer.Serialize(dataField.GetValue(controller)) == baseline, "editing setup pages does not commit application settings before Finish");
+                Check(SettingsSnapshot(serializer, dataField.GetValue(controller)) == baseline, "editing setup pages does not commit application settings before Finish");
                 Click(setup, "setup-cancel");
-                Check(serializer.Serialize(dataField.GetValue(controller)) == baseline, "cancelling first-run discards staged choices and leaves setup incomplete");
+                Check(SettingsSnapshot(serializer, dataField.GetValue(controller)) == baseline, "cancelling first-run discards staged choices and leaves setup incomplete");
                 Check(!ExitOrRestartRequested(type, controller), "cancelling an administrator selection never queues elevation or application exit");
             }
             finally { setup.Close(); }
@@ -105,7 +105,7 @@ public static class ReleaseChecks
                 Click(settings, "settings-back");
                 Check(Find<CheckBox>(settings, "desktop-background").IsChecked == false && Find<CheckBox>(settings, "desktop-startup").IsChecked == true, "settings page navigation preserves staged preferences");
                 Click(settings, "settings-cancel");
-                Check(serializer.Serialize(dataField.GetValue(controller)) == baseline, "cancelling settings preserves the saved desktop preferences and setup status");
+                Check(SettingsSnapshot(serializer, dataField.GetValue(controller)) == baseline, "cancelling settings preserves the saved desktop preferences and setup status");
             }
             finally { settings.Close(); }
             CommitChecks(Check, type, controller, dataField, dataPath, baseline, serializer);
@@ -123,7 +123,7 @@ public static class ReleaseChecks
         try { type.GetMethod("CommitExperience", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, new object[] { draft, (bool?)true }); }
         catch (TargetInvocationException error) { rejected = error.InnerException is IOException || error.InnerException is UnauthorizedAccessException; }
         finally { Directory.Delete(blockedWrite); }
-        Check(rejected && serializer.Serialize(dataField.GetValue(controller)) == baseline, "failed setup persistence rolls back the completion flag, boost mode and desktop preferences");
+        Check(rejected && SettingsSnapshot(serializer, dataField.GetValue(controller)) == baseline, "failed setup persistence rolls back the completion flag, boost mode and desktop preferences");
         var setup = (Window)type.GetMethod("CreateFirstRunDialog", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null);
         try
         {
@@ -185,6 +185,22 @@ public static class ReleaseChecks
         Check(!((string)invoke("StartupCommand", new[] { (object)executable, manualData, desktop })).Contains(" --background"), "a startup command cannot request a hidden launch while background mode is disabled");
         Check((string)invoke("QuoteArgument", new object[] { "a\"b" }) == "\"a\\\"b\"" && (string)invoke("QuoteArgument", new object[] { @"C:\Games\" }) == "\"C:\\Games\\\\\"", "command quoting preserves embedded quotes and trailing path separators");
         Check(InvokeThrows<ArgumentException>(() => invoke("QuoteArgument", new object[] { "bad\nargument" })), "startup command arguments reject embedded line breaks");
+    }
+    private static string SettingsSnapshot(JavaScriptSerializer serializer, object value)
+    {
+        return serializer.Serialize(OrderJsonProperties(serializer.DeserializeObject(serializer.Serialize(value))));
+    }
+    private static object OrderJsonProperties(object value)
+    {
+        var properties = value as IDictionary<string, object>;
+        if (properties != null)
+        {
+            var sorted = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            foreach (var property in properties) sorted.Add(property.Key, OrderJsonProperties(property.Value));
+            return sorted;
+        }
+        var items = value as object[];
+        return items == null ? value : items.Select(OrderJsonProperties).ToArray();
     }
     private static bool ExitOrRestartRequested(Type type, object controller)
     {

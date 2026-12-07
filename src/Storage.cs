@@ -47,6 +47,8 @@ namespace LawmurfTweaks
                     File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + Environment.NewLine);
                 }
                 catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                catch (System.Security.SecurityException) { }
             }
         }
         public string[] RecentActivity()

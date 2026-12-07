@@ -53,6 +53,46 @@ public static class RecordingChecks
         Check(ids.All(id => File.Exists(store.FilePath(Path.Combine("Recordings", id + ".json")))) && history.RecentRecordings().Count <= 10, "all recording files remain saved when the per-game recent index rolls over");
         Check(new PerformancePreferences().PresentMonPath == null, "recording setup no longer needs a user-selected recorder path");
         Check(ElevatedFrameRecorder.RunWorker(new string[0]) == 2 && ElevatedFrameRecorder.RunWorker(new[] { "--recording-worker", "untrusted", "bad", "0", "0", "game.exe", "0", "0" }) == 2, "recording workers reject invalid pipe identities and target arguments before requesting tracing or opening IPC");
+        int declined = 0;
+        for (int i = 0; i < 50; i++)
+        {
+            try { ElevatedFrameRecorder.Start("game.exe", 42, 1000, false, launch => { throw new System.ComponentModel.Win32Exception(1223); }); }
+            catch (System.ComponentModel.Win32Exception error) { if (error.NativeErrorCode == 1223) declined++; else throw; }
+        }
+        GC.Collect(); GC.WaitForPendingFinalizers(); System.Threading.Thread.Sleep(250);
+        Check(declined == 50, "50 simulated UAC declines return cleanly after pipe callbacks and finalizers");
+        bool earlyExitReported = false;
+        try
+        {
+            using (ElevatedFrameRecorder.Start("game.exe", 42, 1000, false, launch =>
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(typeof(RecordingChecks).Assembly.Location, "--recorder-exit-probe")
+                { UseShellExecute = false, CreateNoWindow = true }))) { }
+        }
+        catch (IOException error)
+        {
+            earlyExitReported = error.Message.Contains("stopped before connecting");
+        }
+        Check(earlyExitReported, "an accepted recording helper that exits before connecting fails cleanly with an explanation");
+
+        System.IO.Pipes.NamedPipeClientStream client = null;
+        try
+        {
+            using (var recorder = ElevatedFrameRecorder.Start("game.exe", 42, 1000, false, launch =>
+            {
+                var arguments = launch.Arguments.Split(' ');
+                client = new System.IO.Pipes.NamedPipeClientStream(".", arguments[1].Trim('"'), System.IO.Pipes.PipeDirection.InOut);
+                client.Connect(2000);
+                using (var writer = new StreamWriter(client, new System.Text.UTF8Encoding(false), 1024, true))
+                {
+                    writer.WriteLine(arguments[2]);
+                    writer.WriteLine("READY");
+                    writer.WriteLine("RESULT:" + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new PerformanceRun { FrameCount = 42 }));
+                }
+                return System.Diagnostics.Process.GetCurrentProcess();
+            }))
+                Check(recorder.Complete().FrameCount == 42, "an already-connected fake recorder can complete its handshake and measurement");
+        }
+        finally { if (client != null) client.Dispose(); }
         var parser = new PresentMonCsv("game.exe", 42); parser.AddLine("Application,ProcessID,SwapChainAddress,MsBetweenPresents");
         for (int i = 0; i < 600; i++) parser.AddLine("game.exe,42,main,20"); parser.ResetMeasurements();
         for (int i = 0; i < 600; i++) parser.AddLine("game.exe,42,main,25");
@@ -65,8 +105,9 @@ public static class RecordingChecks
             {
                 using (var lifetime = new RecordingResources(probe.Id, probe.StartTime.ToUniversalTime().Ticks))
                 {
-                    probe.Kill(); probe.WaitForExit(2000); System.Threading.Thread.Sleep(1200);
-                    double duration = lifetime.DurationSeconds; System.Threading.Thread.Sleep(100);
+                    probe.Kill();
+                    Check(probe.WaitForExit(2000), "the isolated recording probe exits before the game detector updates");
+                    double duration = lifetime.DurationSeconds;
                     var summary = lifetime.Complete();
                     Check(summary.CpuSamples == 0 && summary.RamSamples == 0 && lifetime.EndedUtc.HasValue && Near(lifetime.DurationSeconds, duration), "game-process exit freezes resource duration and excludes desktop idle samples before delayed game detection confirms exit");
                 }

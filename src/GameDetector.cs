@@ -32,8 +32,11 @@ namespace LawmurfTweaks
     public sealed class GameDetectionSnapshot
     {
         public List<RunningGame> Games { get; set; }
-        public GameDetectionSnapshot() { Games = new List<RunningGame>(); }
-        public List<int> AllPids { get { return Games.SelectMany(g => g.Pids).Distinct().ToList(); } }
+        // Saved games whose executable is a protected Windows or system program. They never start a session.
+        public List<RunningGame> SkippedProtected { get; set; }
+        public GameDetectionSnapshot() { Games = new List<RunningGame>(); SkippedProtected = new List<RunningGame>(); }
+        public List<GameProcessSnapshot> AllProcesses { get { return Games.SelectMany(game => game.Processes).ToList(); } }
+        public List<int> AllPids { get { return AllProcesses.Select(process => process.Pid).Distinct().ToList(); } }
     }
     public static class GameDetector
     {
@@ -43,6 +46,22 @@ namespace LawmurfTweaks
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref uint size);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+        internal const string ProcessChanged = "skipped (game process changed)";
+
+        internal static bool MatchesProcess(long expectedTicks, string expectedPath, long ticks, string path)
+        {
+            return expectedTicks > 0 && ticks == expectedTicks &&
+                (expectedPath == null || (!String.IsNullOrWhiteSpace(path) && SamePath(expectedPath, path)));
+        }
+
+        internal static string ReadImagePath(IntPtr handle)
+        {
+            var path = new StringBuilder(32768); uint size = (uint)path.Capacity;
+            if (!QueryFullProcessImageName(handle, 0, path, ref size))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "The game process could not be identified.");
+            return path.ToString();
+        }
+
         public static bool IsGameForeground(IEnumerable<int> pids)
         {
             uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
@@ -84,8 +103,10 @@ namespace LawmurfTweaks
                 try { path = Path.GetFullPath(process.Executable); } catch (ArgumentException) { continue; } catch (NotSupportedException) { continue; }
                 var game = tracked.FirstOrDefault(g => SamePath(g.Executable, path)) ?? GameProfiles.RecogniseExecutable(path);
                 if (game == null) continue;
-                var entry = result.Games.FirstOrDefault(g => SamePath(g.Game.Executable, path));
-                if (entry == null) { entry = new RunningGame { Game = game, Processes = new List<GameProcessSnapshot>() }; result.Games.Add(entry); }
+                // A saved cmd.exe (or any protected program) would match every unrelated copy, so skip the whole session.
+                var bucket = GameLibrary.IsProtectedExecutable(path) ? result.SkippedProtected : result.Games;
+                var entry = bucket.FirstOrDefault(g => SamePath(g.Game.Executable, path));
+                if (entry == null) { entry = new RunningGame { Game = game, Processes = new List<GameProcessSnapshot>() }; bucket.Add(entry); }
                 if (!entry.Processes.Any(p => p.Pid == process.Pid)) entry.Processes.Add(process);
                 if (process.Pid == foregroundPid) entry.Foreground = true;
             }

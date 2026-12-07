@@ -26,6 +26,13 @@ public static class PerformanceUiChecks
         {
             Check((string)Property(prefs, "Scenario") == "Default settings" && Property(prefs, "PresentMonPath") == null, "legacy manual recorder configuration migrates to the included recorder and default comparison label");
             Check(!(bool)Property(data, "AutomaticGameProfiles") && !(bool)Property(Property(data, "Preferences"), "HighPerformance") && (bool)Property(Property(data, "Desktop"), "ShowPopups"), "recording migration preserves existing manual choices and popup preferences");
+            var status = (TextBlock)window.FindName("StatusLabel");
+            type.GetMethod("ReportRecordingStarted", Private).Invoke(controller, new object[] { "Example Game", true });
+            Check(status.Text.Contains("Recording Example Game") && File.ReadAllText(Path.Combine(path, "activity.log")).Contains("Recording Example Game"),
+                "recording start replaces the preparing status and writes to Activity");
+            Check((bool)type.GetMethod("ReportRecordingDeclined", Private).Invoke(controller, new object[] { new System.ComponentModel.Win32Exception(1223) })
+                && status.Text.Contains("permission was declined") && File.ReadAllText(Path.Combine(path, "activity.log")).Contains("permission was declined"),
+                "declined recording permission updates status and Activity without opening a prompt");
             var toolbar = (Button)window.FindName("RecordingButton");
             Check(toolbar != null && (string)toolbar.Content == "Start recording" && !toolbar.IsEnabled && Field(type, controller, "performanceInstance") == null, "the toolbar exposes manual recording without starting a capture when the app opens");
             dialog = (Window)type.GetMethod("CreatePerformanceDialog", Private).Invoke(controller, null); var scenario = Find<TextBox>(dialog, "fps-scenario");

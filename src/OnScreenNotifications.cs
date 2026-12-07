@@ -44,11 +44,11 @@ namespace LawmurfTweaks
                 Background = Brushes.Black, FontFamily = new FontFamily("Segoe UI"),
                 Content = new Border { Padding = new Thickness(20), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = text } };
         }
-        public void Show(string title, string detail, bool summary = false)
-        { ShowWindow(Create(title, detail), summary ? 20 : 6); }
+        public void Show(string title, string detail, bool summary = false, Action click = null)
+        { ShowWindow(Create(title, detail), summary ? 20 : 6, click); }
         public void ShowRam(BoostRamNotification notice)
         { ShowWindow(CreateRam(notice), 10); }
-        private void ShowWindow(Window window, int durationSeconds)
+        private void ShowWindow(Window window, int durationSeconds, Action click = null)
         {
             Close();
             var foreground = GetForegroundWindow();
@@ -64,7 +64,8 @@ namespace LawmurfTweaks
                 SetWindowPos(new WindowInteropHelper(popup).Handle, new IntPtr(-1), screen.Right - (int)(popup.ActualWidth * scale.M11) - 20,
                     screen.Bottom - (int)(popup.ActualHeight * scale.M22) - 20, 0, 0, 0x0010 | 0x0001);
             };
-            popup.MouseLeftButtonUp += (s, e) => Close();
+                        if (click != null) popup.Cursor = System.Windows.Input.Cursors.Hand;
+            popup.MouseLeftButtonUp += (s, e) => { Close(); if (click != null) click(); };
             popup.Show();
             expiry.Interval = TimeSpan.FromSeconds(durationSeconds); expiry.Start();
         }

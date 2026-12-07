@@ -136,7 +136,17 @@ namespace LawmurfTweaks
         private double lastSeconds;
         private bool stopped;
         private readonly string machineKey;
-        public double DurationSeconds { get { return elapsed.Elapsed.TotalSeconds; } }
+        public double DurationSeconds
+        {
+            get
+            {
+                lock (gate)
+                {
+                    if (!stopped && TargetExited()) Stop();
+                    return elapsed.Elapsed.TotalSeconds;
+                }
+            }
+        }
         public DateTime? EndedUtc { get; private set; }
         public RecordingResources(int pid = 0, long startTicks = 0)
         {
@@ -164,7 +174,7 @@ namespace LawmurfTweaks
                 if (stopped) return;
                 try
                 {
-                    if (targetHandle != IntPtr.Zero && WaitForSingleObject(targetHandle, 0) != 258) { Stop(); return; }
+                    if (TargetExited()) { Stop(); return; }
                     double now = elapsed.Elapsed.TotalSeconds, duration = now - lastSeconds; lastSeconds = now;
                     var reading = telemetry.Read();
                     accumulator.Add(duration, reading.CpuValid ? (double?)reading.Cpu : null, reading.RamValid ? (double?)reading.UsedMemoryMb : null, gpu.Read());
@@ -172,6 +182,9 @@ namespace LawmurfTweaks
                 catch (Exception error) { if (!(error is InvalidOperationException || error is System.ComponentModel.Win32Exception || error is System.Security.SecurityException)) throw; }
             }
         }
+        private bool TargetExited()
+        { return targetHandle != IntPtr.Zero && WaitForSingleObject(targetHandle, 0) != 258; }
+
         public ResourceSummary Complete()
         {
             lock (gate)

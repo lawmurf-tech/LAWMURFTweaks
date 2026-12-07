@@ -28,7 +28,7 @@ public static class GamingPowerChecks
         adapter.Apply(change); Guid target = Target(change);
         Check(memory.Active == target && memory.ReadsAfterLastWrite && memory.Writes == definitions.Count && memory.Activations == 1,
             "session power applies and verifies every supported AC value before activating the copy");
-        Check(memory.OriginalData() == before && memory.Plans[target].Dc.Values.All(v => v == 47),
+        Check(memory.OriginalData() == before && memory.Plans[target].Dc.OrderBy(p => p.Key).SequenceEqual(memory.Plans[MemoryPower.Original].Dc.OrderBy(p => p.Key)),
             "new game power controls preserve original AC values and every copied battery value");
         Check(change.Details.Count(line => line.Contains("AC session value applied")) == 9, "each applied gaming power control has its own activity result");
         adapter.Restore(change);
@@ -54,8 +54,10 @@ public static class GamingPowerChecks
 
         memory = new MemoryPower(); adapter = new GamingPowerTweaks(memory);
         change = adapter.Prepare("power-session", 0, Request(new[] { definitions[0].Id })); adapter.Apply(change); target = Target(change);
-        memory.Active = MemoryPower.Later; adapter.Restore(change);
-        Check(memory.Active == MemoryPower.Later && !memory.Plans.ContainsKey(target), "restoration preserves a later user plan selection and deletes only the session copy");
+        memory.Active = MemoryPower.Later; int activations = memory.Activations; string thirdPlan = adapter.RestoreAndGetSkipReason(change);
+        Check(memory.Active == MemoryPower.Later && !memory.Plans.ContainsKey(target) && memory.Activations == activations, "restoration preserves a later user plan selection and deletes only the session copy");
+        Check(thirdPlan != null && thirdPlan.Contains("active plan was kept") && change.RestoreSkipCode == RecoveryReason.Changed,
+            "a third plan active after boost is reported as changed after boost, never as back how you had it");
 
         memory = new MemoryPower(); adapter = new GamingPowerTweaks(memory); memory.PartialFailure = definitions[0].Setting;
         change = adapter.Prepare("power-session", 0, Request(new[] { definitions[0].Id, definitions[1].Id })); adapter.Apply(change); target = Target(change);
@@ -70,23 +72,63 @@ public static class GamingPowerChecks
         Check(failed && !memory.Plans.ContainsKey(target) && memory.Active == MemoryPower.Original,
             "a partially created power plan is recoverable even if naming failed before activation");
 
-        memory = new MemoryPower(); adapter = new GamingPowerTweaks(memory); memory.Plans.Remove(new Guid(WindowsSystem.PerformanceScheme));
+        memory = new MemoryPower(); adapter = new GamingPowerTweaks(memory);
+        var original = memory.Plans[MemoryPower.Original];
+        var performance = memory.Plans[new Guid(WindowsSystem.PerformanceScheme)];
+        var sleep = new Guid("29f6c1db-86da-48c5-9fdb-f2b67b1f44da");
+        original.Ac[sleep] = 88; original.Dc[sleep] = 44; performance.Ac[sleep] = 20; performance.Dc[sleep] = 10;
         change = adapter.Prepare("power-session", 0, Request(new[] { definitions[0].Id }, true)); adapter.Apply(change);
-        Check(change.Details.Any(d => d.Contains("base plan unavailable")) && memory.Active == Target(change), "an unavailable High performance template falls back to a copy of the original plan"); adapter.Restore(change);
+        var copy = memory.Plans[Target(change)];
+        Check(memory.Active == Target(change) && copy.Ac[sleep] == 88 && copy.Dc[sleep] == 44
+            && copy.Ac[GamingPowerTweaks.CpuMinimum] == 100 && copy.Ac[GamingPowerTweaks.CpuMaximum] == 100
+            && copy.Dc[GamingPowerTweaks.CpuMinimum] == 5 && original.Ac[GamingPowerTweaks.CpuMinimum] == 5,
+            "a high-performance session inherits the user's AC and battery values, changing only selected AC settings on the copy");
+        adapter.Restore(change);
+        Check(!change.WasAlreadyOriginal && memory.Active == MemoryPower.Original, "removing an active session plan is a real restore");
+        adapter.Restore(change);
+        Check(change.WasAlreadyOriginal, "a repeated power restore reports that the original is already back");
+
+        memory = new MemoryPower { OriginalName = "Ultimate Performance" }; adapter = new GamingPowerTweaks(memory);
+        change = adapter.Prepare("power-session", 0, Request(new[] { definitions[2].Id }, true)); adapter.Apply(change);
+        Check(memory.Writes == 1 && memory.Plans[Target(change)].Ac[GamingPowerTweaks.CpuMinimum] == 5,
+            "a copy of Ultimate Performance preserves its AC CPU minimum while applying selected session controls");
+        adapter.Restore(change);
 
         memory = new MemoryPower(); adapter = new GamingPowerTweaks(memory);
         bool rejected = false;
         try { adapter.Prepare("power-session", 0, new JavaScriptSerializer().Serialize(new PlanRequest { Target = MemoryPower.Original.ToString() })); } catch (InvalidOperationException) { rejected = true; }
         Check(rejected && memory.Mutations == 0, "an existing power plan cannot be claimed as an owned session copy");
 
-        var store = Store("gaming-power-recovery"); memory = new MemoryPower { Store = store }; adapter = new GamingPowerTweaks(memory);
-        var service = new BoostService(store, new NoSystem(), adapter);
+        var store = Store("gaming-power-recovery"); memory = new MemoryPower { Store = store }; adapter = new GamingPowerTweaks(memory, store);
+        var service = new BoostService(store, new NoSystem(memory), adapter);
         service.Start(new Preferences { HighPerformance = false, BlockWindowsKey = false, GamingPowerTweaks = new List<string> { definitions[0].Id } }, new int[0], () => { });
         Check(memory.Journaled && service.Journal.Tweaks.Count == 1 && memory.Active != MemoryPower.Original,
             "the common boost journal precedes duplicate, copied-setting and active-plan mutations");
-        var recovery = new BoostService(store, new NoSystem(), new GamingPowerTweaks(memory)); recovery.Recover();
-        Check(!recovery.Active && memory.Active == MemoryPower.Original && memory.Plans.Count == 2 && !store.Exists("boost-journal.json"),
+        string createdPlan = GamingPowerTweaks.CreatedPlanFile(memory.Active);
+        Check(store.Read<string>(createdPlan, () => null) == memory.Active.ToString(),
+            "the copied power plan GUID is recorded independently of the journal");
+        var recovery = new BoostService(store, new NoSystem(memory), new GamingPowerTweaks(memory, store)); var report = recovery.Recover();
+        var row = recovery.ReadLastRecovery().Rows.Single();
+        Check(report.Any(line => line.Contains("Session power plan restored")) && row.State == RecoveryState.Restored && !row.OlderRecord
+            && row.ReasonText(false).Contains("temporary copy was removed"),
+            "a current session plan is shown and logged as restored after interrupted recovery");
+        Check(!recovery.Active && memory.Active == MemoryPower.Original && memory.Plans.Count == 2 && !store.Exists("boost-journal.json") && !store.Exists(createdPlan),
             "a fresh service recovers a copied game power session from its persisted journal");
+
+        // 2g M1: a plan the user picks during a session boost is kept, the record is finished and the next boost runs.
+        store = Store("gaming-power-user-plan"); memory = new MemoryPower { Store = store }; adapter = new GamingPowerTweaks(memory);
+        memory.Plans[MemoryPower.Later] = memory.Plans[MemoryPower.Original].Clone();
+        service = new BoostService(store, new NoSystem(memory), adapter);
+        var sessionOptions = new Preferences { HighPerformance = false, BlockWindowsKey = false, GamingPowerTweaks = new List<string> { definitions[0].Id } };
+        service.Start(sessionOptions, new int[0], () => { });
+        memory.Active = MemoryPower.Later;
+        bool m1Blocked = false;
+        try { service.Restore(); } catch (RecoveryRecordBlockedException) { m1Blocked = true; }
+        Check(!m1Blocked && !service.Active && memory.Active == MemoryPower.Later && !store.Exists("boost-journal.json"),
+            "a power plan picked during a session boost is kept and the recovery record is deleted without attention");
+        bool nextRan = false;
+        try { service.Start(sessionOptions, new int[0], () => { }); nextRan = service.Active; service.Restore(); } catch (RecoveryRecordBlockedException) { }
+        Check(nextRan && !service.Active && !store.Exists("boost-journal.json"), "the next session boost is allowed after a user plan change");
     }
     private static string Request(IEnumerable<string> ids, bool performance = false)
     { return new JavaScriptSerializer().Serialize(new PlanRequest { Target = Guid.NewGuid().ToString(), PowerControls = ids.ToList(), HighPerformance = performance }); }
@@ -97,7 +139,7 @@ public static class GamingPowerChecks
         public Dictionary<Guid, uint> Ac = new Dictionary<Guid, uint>(), Dc = new Dictionary<Guid, uint>();
         public Plan Clone() { return new Plan { Ac = new Dictionary<Guid, uint>(Ac), Dc = new Dictionary<Guid, uint>(Dc) }; }
     }
-    private sealed class MemoryPower : IGamingPowerPlatform
+    private sealed class MemoryPower : IGamingPowerPlatform, IPowerSchemeNames
     {
         public static readonly Guid Original = new Guid("11111111-1111-1111-1111-111111111111"), Later = new Guid("22222222-2222-2222-2222-222222222222");
         public readonly Dictionary<Guid, Plan> Plans = new Dictionary<Guid, Plan>();
@@ -106,14 +148,18 @@ public static class GamingPowerChecks
         public int Mutations, Writes, Activations;
         public bool Journaled = true, RenameFailure, ReadsAfterLastWrite;
         public Storage Store;
+        public string OriginalName;
         public MemoryPower()
         {
             var plan = new Plan();
             foreach (var definition in GamingPowerCatalog.Options) { plan.Ac[definition.Setting] = definition.Value == 0 ? 1u : 0u; plan.Dc[definition.Setting] = 47; }
+            plan.Ac[GamingPowerTweaks.CpuMinimum] = 5; plan.Dc[GamingPowerTweaks.CpuMinimum] = 5;
+            plan.Ac[GamingPowerTweaks.CpuMaximum] = 90; plan.Dc[GamingPowerTweaks.CpuMaximum] = 70;
             Plans.Add(Original, plan); Plans.Add(new Guid(WindowsSystem.PerformanceScheme), plan.Clone());
         }
         public string OriginalData() { return String.Join(";", Plans[Original].Ac.OrderBy(p => p.Key).Select(p => p.Key + "=" + p.Value)); }
         public string GetActiveScheme() { return Active.ToString(); }
+        public string GetPowerSchemeName(string guid) { return guid == Original.ToString() ? OriginalName : null; }
         public bool Exists(Guid scheme) { return Plans.ContainsKey(scheme); }
         public void Duplicate(Guid source, Guid target) { BeforeMutation(); Plans.Add(target, Plans[source].Clone()); }
         public void Rename(Guid scheme) { if (RenameFailure) throw new IOException("simulated rename failure"); }
@@ -134,7 +180,9 @@ public static class GamingPowerChecks
     }
     private sealed class NoSystem : IBoostSystem
     {
-        public string GetPowerScheme() { throw new Exception("Unexpected native power access"); }
+        private readonly MemoryPower memory;
+        public NoSystem(MemoryPower memory) { this.memory = memory; }
+        public string GetPowerScheme() { return memory.GetActiveScheme(); }
         public void SetPowerScheme(string value) { throw new Exception("Unexpected native power access"); }
         public PriorityChange Inspect(int pid, int priority) { throw new Exception("Unexpected process access"); }
         public bool IsSameProcess(PriorityChange value) { throw new Exception("Unexpected process access"); }

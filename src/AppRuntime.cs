@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -26,8 +28,68 @@ namespace LawmurfTweaks
         }
         public static bool CanStartHidden(bool requested, AppData data)
         { return requested && data != null && data.SetupCompleted && data.ModesConfigured && data.Desktop != null && data.Desktop.RunInBackground; }
+        public static bool ShouldStartHidden(bool requested, AppData data, bool openWindow)
+        { return !openWindow && CanStartHidden(requested || (data != null && data.Desktop != null && data.Desktop.StartMinimized), data); }
+        internal static string ActivePowerLabel(IBoostSystem system)
+        {
+            string guid = system.GetPowerScheme();
+            string name = WindowsSystem.PowerName(guid);
+            var names = system as IPowerSchemeNames;
+            return name == "Custom plan" && names != null ? (names.GetPowerSchemeName(guid) ?? name) : name;
+        }
         public static bool ShouldHideOnClose(bool setupCompleted, bool runInBackground, bool trayAvailable, bool exitRequested)
         { return setupCompleted && runInBackground && trayAvailable && !exitRequested; }
+        // Setup's --shutdown must always close: a pending recovery record stays on disk for the next start instead of pausing the exit.
+        public static bool ExitMustPause(bool externalExit, bool restorePending, bool restartAllowsPending)
+        { return restorePending && !externalExit && !restartAllowsPending; }
+        // An exit requested by setup never brings the window to the front, whatever state the app is in.
+        public static bool ShowWindowOnExitProblem(bool externalExit) { return !externalExit; }
+        internal static string CloseRecoveryMessage(bool restorePending)
+        {
+            return restorePending ? "Booster closed with a recovery record still pending. The record was kept for the next start."
+                : "Booster closed. No recovery record is pending.";
+        }
+        internal static bool ProcessIdentityMayBeAlive(int pid, long startTicks)
+        {
+            try
+            {
+                using (var process = Process.GetProcessById(pid))
+                    return !process.HasExited && process.StartTime.ToUniversalTime().Ticks == startTicks;
+            }
+            catch (ArgumentException) { return false; }
+            catch (InvalidOperationException) { return false; }
+            catch (Win32Exception) { return true; }
+        }
+
+        internal static void DeleteCompletedWatchdogMarker(Storage store, string marker)
+        {
+            if (marker == null || store.Exists("boost-journal.json")) return;
+            try { store.Delete(marker); }
+            catch (IOException error) { store.Log("Could not clear a completed recovery helper marker. " + error.Message); }
+            catch (UnauthorizedAccessException error) { store.Log("Could not clear a completed recovery helper marker. " + error.Message); }
+        }
+
+        internal static void CleanupStaleWatchdogMarkers(Storage store, Func<int, long, bool> mayBeAlive)
+        {
+            if (store.Exists("boost-journal.json")) return;
+            try
+            {
+                foreach (string path in Directory.EnumerateFiles(store.DirectoryPath, "watchdog-*.json", SearchOption.TopDirectoryOnly))
+                {
+                    string name = Path.GetFileName(path);
+                    var identity = Path.GetFileNameWithoutExtension(path).Split('-');
+                    int pid; long ticks;
+                    if (identity.Length != 3 || identity[0] != "watchdog"
+                        || !Int32.TryParse(identity[1], out pid) || pid <= 0 || !Int64.TryParse(identity[2], out ticks) || ticks <= 0
+                        || name != "watchdog-" + pid + "-" + ticks + ".json" || mayBeAlive(pid, ticks)) continue;
+                    try { store.Delete(name); }
+                    catch (IOException error) { store.Log("Could not clear a stale recovery helper marker. " + error.Message); }
+                    catch (UnauthorizedAccessException error) { store.Log("Could not clear a stale recovery helper marker. " + error.Message); }
+                }
+            }
+            catch (IOException error) { store.Log("Could not check recovery helper markers. " + error.Message); }
+            catch (UnauthorizedAccessException error) { store.Log("Could not check recovery helper markers. " + error.Message); }
+        }
         public static string QuoteArgument(string value)
         {
             if (value == null) throw new ArgumentNullException("value");

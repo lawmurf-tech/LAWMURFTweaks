@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -37,7 +38,7 @@ namespace Lawmurf.Setup
     public static class InstallIdentity
     {
         public const string ProductId = "LawmurfTweaks.PerUser";
-        public const string Version = "2.0.0";
+        public const string Version = "2.1.0";
         public const string AppFile = "LawmurfTweaks.exe";
         public const string UninstallerFile = "LawmurfTweaks.Uninstall.exe";
         public const string ReceiptFile = "install-receipt.json";
@@ -142,6 +143,101 @@ namespace Lawmurf.Setup
             foreach (var file in Files) InstallSafety.Write(Path.Combine(directory, file.Key), file.Value);
         }
     }
+    internal static class UninstallWorkerCleanup
+    {
+        private const string Prefix = "LawmurfTweaks-Uninstall-";
+
+        internal static ProcessStartInfo AfterExit(string helper, string tempRoot, int workerPid, long workerTicks)
+        {
+            helper = InstallSafety.Full(helper);
+            string directory = Path.GetDirectoryName(helper);
+            string name = Path.GetFileName(directory);
+            Guid id;
+            if (!String.Equals(Path.GetDirectoryName(directory), InstallSafety.Full(tempRoot), StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(helper) != InstallIdentity.UninstallerFile
+                || !name.StartsWith(Prefix, StringComparison.Ordinal)
+                || !Guid.TryParseExact(name.Substring(Prefix.Length), "N", out id))
+                throw new IOException("The uninstall helper is outside its temporary directory.");
+            InstallSafety.NoReparse(helper);
+            string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            string script = @"
+$ErrorActionPreference = 'Stop'
+$worker = Get-Process -Id ([int]$env:LAWMURF_INSTALLER_PID) -ErrorAction SilentlyContinue
+if ($null -ne $worker) {
+    try {
+        if ($worker.StartTime.ToUniversalTime().Ticks -eq [long]$env:LAWMURF_INSTALLER_TICKS) {
+            $worker.WaitForExit()
+        }
+    } catch { if (-not $worker.HasExited) { throw } }
+}
+$helper = $env:LAWMURF_INSTALLER_WORKER
+$folder = [IO.Path]::GetDirectoryName($helper)
+for ($attempt = 0; $attempt -lt 6; $attempt++) {
+    try {
+        for ($path = $helper; $path; $path = [IO.Path]::GetDirectoryName($path)) {
+            if (([IO.File]::Exists($path) -or [IO.Directory]::Exists($path)) -and
+                ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) { exit 1 }
+        }
+        [IO.File]::Delete($helper)
+        if ([IO.Directory]::Exists($folder) -and [IO.Directory]::GetFileSystemEntries($folder).Length -eq 0) {
+            [IO.Directory]::Delete($folder, $false)
+        }
+        exit 0
+    } catch [IO.IOException] { Start-Sleep -Milliseconds 250 }
+}
+exit 1";
+            var info = new ProcessStartInfo(powershell, "-NoLogo -NoProfile -NonInteractive -EncodedCommand "
+                + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
+                { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory };
+            info.EnvironmentVariables["LAWMURF_INSTALLER_WORKER"] = helper;
+            info.EnvironmentVariables["LAWMURF_INSTALLER_PID"] = workerPid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            info.EnvironmentVariables["LAWMURF_INSTALLER_TICKS"] = workerTicks.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return info;
+        }
+
+        internal static void Start(string helper)
+        {
+            TryStart(() =>
+            {
+                using (var worker = Process.GetCurrentProcess())
+                    return Process.Start(AfterExit(helper, Path.GetTempPath(), worker.Id, worker.StartTime.ToUniversalTime().Ticks));
+            }, message =>
+            {
+                // The worker folder is already available and remains when cleanup cannot start.
+                string log = Path.Combine(Path.GetDirectoryName(helper), "cleanup.log");
+                InstallSafety.NoReparse(log);
+                File.AppendAllText(log, DateTime.UtcNow.ToString("u") + " " + message + Environment.NewLine);
+            });
+        }
+
+        internal static void TryStart(Func<Process> launch, Action<string> log)
+        {
+            try
+            {
+                using (var cleaner = launch())
+                    if (cleaner == null) throw new IOException("The cleanup process did not start.");
+            }
+            catch (Exception failure)
+            {
+                try { log("Temporary uninstaller cleanup could not start. " + failure.Message); }
+                catch (Exception) { /* Cleanup and its log are optional during removal. */ }
+            }
+        }
+
+        internal static void RemoveUnlaunched(string directory)
+        {
+            try
+            {
+                string helper = Path.Combine(directory, InstallIdentity.UninstallerFile);
+                InstallSafety.NoReparse(helper);
+                File.Delete(helper);
+                if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory, false);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     public sealed class InstallEngine
     {
         private readonly string root, parent;

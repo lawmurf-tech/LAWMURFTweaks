@@ -99,6 +99,33 @@ namespace LawmurfTweaks
             }
             return files.OrderByDescending(f => f.Length).Select(f => f.FullName).FirstOrDefault();
         }
+        // Same rule X1 uses for priority: protected names (cmd, explorer, launchers…) and anything in the Windows folder.
+        public static bool IsProtectedExecutable(string path)
+        {
+            if (String.IsNullOrWhiteSpace(path)) return false;
+            try { return WindowsSystem.IsProtectedGameProcess(Path.GetFileNameWithoutExtension(path), path); }
+            catch (ArgumentException) { return true; }
+            catch (NotSupportedException) { return true; }
+        }
+        public static string ProtectedGameRefusal(string path)
+        {
+            return IsProtectedExecutable(path)
+                ? Path.GetFileName(path) + " is a Windows or system program, so it can't be added as a game. Choose the game's own .exe instead."
+                : null;
+        }
+        public static string ProtectedSkipNotice(RunningGame game, GameProcessSnapshot process)
+        {
+            return "Skipped " + Path.GetFileName(game.Game.Executable) + " (process " + process.Pid + "): it is a protected Windows or system program saved as a game, so no boost session was started. Remove it from Games.";
+        }
+        // One notice per protected process instance (pid + start time), not one per detection tick.
+        public static List<string> NewProtectedSkipNotices(GameDetectionSnapshot snapshot, ISet<string> logged)
+        {
+            var notices = new List<string>();
+            foreach (var skipped in snapshot.SkippedProtected)
+                foreach (var process in skipped.Processes)
+                    if (logged.Add(process.Pid + "@" + process.StartTicks)) notices.Add(ProtectedSkipNotice(skipped, process));
+            return notices;
+        }
         public static List<int> RunningPids(IEnumerable<Game> games)
         {
             var pids = new HashSet<int>();

@@ -26,10 +26,10 @@ namespace LawmurfTweaks
         private bool CanConfigurePerformance { get { return !busy && performanceInstance == null && !performanceFinishing && !recordingStarting && !closing && !exiting && !exitRequested; } }
         private string PerformanceKey(Game game)
         { return Path.GetFullPath(game.Executable).ToUpperInvariant() + "|" + data.Performance.Scenario.Trim(); }
-        private void Notify(string title, string detail, bool summary = false)
+        private void Notify(string title, string detail, bool summary = false, Action click = null)
         {
             if (inspectionOnly || closing || exiting || !data.Desktop.ShowPopups) return;
-            try { notifications.Show(title, detail, summary); }
+            try { notifications.Show(title, detail, summary, click); }
             catch (Exception error) { store.Log("Desktop popup unavailable: " + error.Message); }
         }
         private void BoostStarting(Preferences options)
@@ -85,11 +85,23 @@ namespace LawmurfTweaks
             }
             catch (Exception error)
             {
-                var native = error as System.ComponentModel.Win32Exception;
-                if (native != null && native.NativeErrorCode == 1223) SetStatus("Windows recording permission was declined. No recording started.");
-                else Error(error);
+                if (!ReportRecordingDeclined(error)) Error(error);
             }
             finally { RefreshRecordingControls(); if (exitRequested) ExitApplication(); }
+        }
+        private bool ReportRecordingDeclined(Exception error)
+        {
+            var native = error as System.ComponentModel.Win32Exception;
+            if (native == null || native.NativeErrorCode != 1223) return false;
+            const string message = "Windows recording permission was declined. No recording started.";
+            store.Log(message); SetStatus(message);
+            return true;
+        }
+        private void ReportRecordingStarted(string gameName, bool boosted)
+        {
+            performanceStatus = "Recording " + gameName + (boosted ? " · tweaks ON" : " · tweaks OFF");
+            SetStatus(performanceStatus + ". Press Stop recording when you finish.");
+            store.Log(performanceStatus + ".");
         }
         // Recording starts only from the user's Start recording control.
         private async Task StartPerformance(RunningGame game)
@@ -112,7 +124,7 @@ namespace LawmurfTweaks
                 performanceHistory.WriteRecording(recording);
                 recordingResources = new RecordingResources(target.Pid, target.StartTicks);
                 fpsCapture.SetBoosted(boost.Active); captureFailure = null;
-                performanceStatus = "Recording " + game.Game.Name + (boost.Active ? " · tweaks ON" : " · tweaks OFF");
+                ReportRecordingStarted(game.Game.Name, boost.Active);
                 Notify("Recording started", game.Game.Name + (boost.Active ? " · tweaks ON" : " · tweaks OFF") + "\nFPS, system RAM, CPU and GPU readings will be saved when you stop.");
                 RefreshRecordingControls();
             }

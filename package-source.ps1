@@ -1,10 +1,11 @@
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $sourceRoot = [IO.Path]::GetFullPath($PSScriptRoot)
 $version = (Get-Content -LiteralPath (Join-Path $sourceRoot 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION.' }
 $files = @()
-foreach ($name in @('VERSION','.gitignore','.gitattributes','README.md','FEATURES-2.0.0.md','RELEASE-NOTES.md','RELEASE-CHECKLIST.md','CONTRIBUTING.md','SECURITY.md','PUBLISHING.md','THIRD-PARTY-NOTICES.txt','prepare-dependencies.ps1','app.config','app.manifest','build.ps1','build-installer.ps1','package.ps1','package-source.ps1','verify-release.ps1','release.ps1')) {
+foreach ($name in @('VERSION','LICENSE','.gitignore','.gitattributes','README.md','FEATURES-2.0.0.md','RELEASE-NOTES.md','RELEASE-CHECKLIST.md','CONTRIBUTING.md','SECURITY.md','PUBLISHING.md','THIRD-PARTY-NOTICES.txt','prepare-dependencies.ps1','app.config','app.manifest','build.ps1','build-installer.ps1','package.ps1','package-source.ps1','verify-release.ps1','release.ps1')) {
     $files += Get-Item -LiteralPath (Join-Path $sourceRoot $name)
 }
 foreach ($directory in @('src','assets','.github')) { $files += Get-ChildItem -LiteralPath (Join-Path $sourceRoot $directory) -File -Recurse }
