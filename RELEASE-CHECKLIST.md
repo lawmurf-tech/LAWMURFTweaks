@@ -1,6 +1,6 @@
 # Release checklist — 2.1.0 recovery revision
 
-Validation date: **2026-12-07**. Status: **unsigned release (build 2h); the owner confirmed the licence, publisher name and unsigned release on 2026-12-07**. Pushing and publishing are the project owner's decisions.
+Validation date: **2026-12-07**. Status: **published 2026-12-07 as an unsigned release (build 2h)**. The owner confirmed the licence, publisher name and unsigned release on 2026-12-07, then pushed `main` and the `v2.1.0` tag, published the GitHub release and turned on private vulnerability reporting.
 
 ## Automated candidate checks
 
@@ -39,11 +39,13 @@ The source ZIP is built from the release commit, so it includes `LICENSE`. The a
 - [x] Release wording prepared for an unsigned 2.1.0: the release notes say it isn't code-signed and list the SHA-256 hashes of the installer, portable ZIP and app (2026-12-07).
 - [x] Licence, publisher and support wording added: MIT licence (copyright LAWMURF), publisher LAWMURF, support through GitHub Issues, and SECURITY.md pointing to private vulnerability reporting, which is turned on after the push (2026-12-07).
 - [x] Before pushing, the project owner confirmed (2026-12-07) the MIT licence with "Copyright (c) 2026 LAWMURF", the publisher name LAWMURF and releasing 2.1.0 unsigned. Once the repository is public, the licence can't be withdrawn from copies people have already taken.
-- [ ] Push `main` and the `v2.1.0` tag, then record the result of **Windows build and checks**.
-- [ ] When the owner decides to publish, make the repository public if it isn't already, and check that Issues are turned on. Private vulnerability reporting, the Issues links and the release downloads only work for other people on a public repository.
-- [ ] Turn on private vulnerability reporting in the repository's security settings, then set the repository's **Watch** setting to include security alerts so reports reach the owner.
-- [ ] Create the GitHub release from the `v2.1.0` tag by uploading the tested files: the installer, portable ZIP, source ZIP, `SHA256SUMS.txt` and `release-manifest.json`. Use the 2.1.0 section of RELEASE-NOTES.md as the description. Don't use **Prepare draft GitHub release** for 2.1.0, because it rebuilds from source and its files wouldn't match the tested hashes.
-- [ ] Later builds: include `LICENSE` in the installer and portable ZIP. If the app is ever signed, build the installer from the signed app, sign the installer, regenerate the archives and hashes, update the release notes and re-run `verify-release.ps1`.
+- [x] Pushed `main` and the `v2.1.0` tag (commit `62bff38`). **Windows build and checks** passed on that commit: [run 47927508889](https://github.com/lawmurf-tech/LAWMURFTweaks/actions/runs/47927508889) (2026-12-07).
+- [x] The repository is public and Issues are turned on (checked 2026-12-08).
+- [x] Private vulnerability reporting is turned on (checked 2026-12-08).
+- [ ] Set the repository's **Watch** setting to include security alerts so reports reach the owner. This is a per-account setting and couldn't be checked from the repository.
+- [x] Published the GitHub release **LAWMURF Tweaks 2.1.0** from the `v2.1.0` tag on 2026-12-07, with the tested files uploaded by hand: the installer, portable ZIP, source ZIP, `SHA256SUMS.txt` and `release-manifest.json`. **Prepare draft GitHub release** wasn't used, because it rebuilds from source and its files wouldn't match the tested hashes.
+- [ ] Next build: ship `LICENSE` in the installer and portable ZIP. 2.1.0 ships only `README.md`, which names the MIT licence but doesn't contain its text, and the MIT licence asks for the copyright and permission notice to go with every copy. Add `LICENSE` to the payload list in `installer/InstallerCore.cs` (`PayloadNames`), `build-installer.ps1`, `package.ps1` and both lists in `verify-release.ps1`, and update the "seven embedded files" wording. 2.1.0 stays as published, because rebuilding it would change the tested hashes.
+- [ ] If the app is ever signed, build the installer from the signed app, sign the installer, regenerate the archives and hashes, update the release notes and re-run `verify-release.ps1`.
 
 ---
 
