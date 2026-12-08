@@ -1,18 +1,18 @@
-# LAWMURF Tweaks — Booster Edition 2.1.0
+# LAWMURF Tweaks — Booster Edition 2.1.1
 
 Windows gaming booster with **81 gaming-focused controls**, category tabs, automatic game profiles, three boost modes, measured RAM popups and FPS recordings. The catalogue targets game CPU scheduling, power response, memory pressure, competing background activity, capture overhead and game input. Every control explains its game relevance and links a source. **All controls are available in Open, Performance and Ultimate performance**, as well as manual selections.
 
 The performance audit removed **65 entries** from the earlier 133-control candidate and added **13 gaming controls**. Explorer appearance, desktop themes, advertising/privacy switches, clipboard clearing, shell suspension, separate Game Desktop and four unrelated service targets are absent from the active catalogue. Old recovery records can still restore earlier changes.
 
-Results depend on hardware, cooling, game and background load; **no meaningful FPS gain was found in testing on one PC, and no FPS or latency gain is promised**. Input guards preserve gameplay continuity and pointer behaviour rather than increasing frame rate. 2.1.0 is **not code-signed**, so Windows SmartScreen may warn about an unknown publisher. Check the download's SHA-256 hash against [RELEASE-NOTES.md](RELEASE-NOTES.md) before running it. Live testing so far covers one Windows 11 PC; see [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+Results depend on hardware, cooling, game and background load; **no meaningful FPS gain was found in testing on one PC, and no FPS or latency gain is promised**. Input guards preserve gameplay continuity and pointer behaviour rather than increasing frame rate. 2.1.1 is **not code-signed**, so Windows SmartScreen may warn about an unknown publisher. Check the download's SHA-256 hash against [RELEASE-NOTES.md](RELEASE-NOTES.md) before running it. Live testing so far covers one Windows 11 PC; see [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
 
 ## Install or run portable
 
 Requires Windows 10/11 x64 and .NET Framework 4.8 or a compatible newer Framework. A .NET SDK is not required.
 
-- **Installer:** `LawmurfTweaks-Setup-2.1.0.exe`, an offline per-user installer for `%LOCALAPPDATA%\Programs\LawmurfTweaks`. Startup remains optional.
-- **Portable:** extract `LawmurfTweaks-v2.1.0-booster-win-x64.zip` and run `LawmurfTweaks.exe`.
-- **Source:** `LawmurfTweaks-v2.1.0-github-source.zip`; see [PUBLISHING.md](PUBLISHING.md). No GitHub publication happens automatically.
+- **Installer:** `LawmurfTweaks-Setup-2.1.1.exe`, an offline per-user installer for `%LOCALAPPDATA%\Programs\LawmurfTweaks`. Startup remains optional.
+- **Portable:** extract `LawmurfTweaks-v2.1.1-booster-win-x64.zip` and run `LawmurfTweaks.exe`.
+- **Source:** `LawmurfTweaks-v2.1.1-github-source.zip`; see [PUBLISHING.md](PUBLISHING.md). No GitHub publication happens automatically.
 
 Installer, portable and source packages include [the complete feature inventory](FEATURES-2.0.0.md). End-user packages include the pinned PresentMon recorder for offline use.
 

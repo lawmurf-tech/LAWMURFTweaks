@@ -1,3 +1,15 @@
+# Release checklist — 2.1.1 Recovery fixes
+
+Status: **in preparation (2026-12-08)**. Pushing and publishing are the project owner's decisions.
+
+- [ ] `build.ps1 -Test` passes on Windows, including the new Recovery checks (badge "!" on an unreadable record, Recovery button name, hidden older-record note, skipped priority and service wording, Ultimate Performance plan name).
+- [ ] **Windows build and checks** passes on the pull request.
+- [ ] Live on the Windows 11 test PC: upgrade from 2.1.0 keeps settings, tracked games and any recovery record.
+- [ ] Live: a boost restores itself after the game closes, and Recovery shows the expected rows.
+- [ ] Live: the shutdown log shows "Booster closed" once.
+- [ ] Optional: Narrator reads the Recovery button and rows correctly.
+- [ ] Fill in the SHA-256 hashes in RELEASE-NOTES.md from the tested files, then tag `v2.1.1` and upload those exact files.
+
 # Release checklist — 2.1.0 recovery revision
 
 Validation date: **2026-12-07**. Status: **unsigned release (build 2h); the owner confirmed the licence, publisher name and unsigned release on 2026-12-07**. Pushing and publishing are the project owner's decisions.
