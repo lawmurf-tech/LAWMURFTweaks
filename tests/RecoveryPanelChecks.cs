@@ -233,6 +233,14 @@ internal static class RecoveryPanelChecks
         app.Render("recovery-legacy");
         check(app.Text.Contains("Some details weren’t recorded for this change.") && app.Text.Contains("stopped suddenly")
             && app.Headline == "1 change still needs restoring", "older interrupted records show the disclosure and the singular headline");
+        legacy.Rows[0].OlderRecord = false;
+        app.SetSummary(legacy);
+        app.MarkRecoveryPending(true);
+        app.Navigate("Recovery");
+        check(!app.Elements().OfType<TextBlock>().Any(text => text.Text.Contains("weren’t recorded"))
+            && AutomationProperties.GetName(app.RecoveryNavButton()) == "Recovery, 1 change not restored",
+            "a hidden older-record note keeps no text for screen readers, and the Recovery button keeps its name on its own page");
+        app.MarkRecoveryPending(false);
     }
 
     private static void UnreadableRecoveryDisplaysError(Action<bool, string> check, Storage store)
@@ -243,6 +251,10 @@ internal static class RecoveryPanelChecks
         app.Render("recovery-error");
         check(app.Headline == "Can't read the recovery record" && app.Text.Contains("Error detail (for help):")
             && app.Find("recovery-bar") == null && !app.Text.Contains("Your PC is back to normal"), "unreadable storage opens the designed error screen");
+        var badge = (Border)app.FindInWindow("recovery-badge");
+        check(badge.Visibility == Visibility.Visible && ((TextBlock)badge.Child).Text == "!"
+            && AutomationProperties.GetName(app.RecoveryNavButton()) == "Recovery, needs attention",
+            "an unreadable record shows the sidebar badge and names the Recovery button instead of hiding them");
         check(File.ReadAllText(store.FilePath(RecoverySummary.FileName)) == "{unreadable"
             && app.Elements().OfType<Button>().Any(button => Equals(button.Content, "Try again")), "error screen offers a retry and preserves the unreadable record");
         app.Window.Close();
@@ -404,6 +416,13 @@ internal static class RecoveryPanelChecks
             "service timeouts use the busy guidance");
         check(RecoveryRow.Failure(new System.Runtime.InteropServices.COMException("access", unchecked((int)0x80070005))) == RecoveryReason.AccessDenied,
             "Windows permission HRESULTs use the access guidance");
+        var service = Make(RecoveryRow.IdFor("service", "SysMain", 0, 0), "Windows service", RecoveryState.Skipped, RecoveryReason.AccessDenied);
+        check(service.ReasonText(false).Contains("wasn't open as Administrator") && !service.ReasonText(false).Contains("Windows blocked")
+            && service.HelpText(false).Contains("open the app as Administrator before your next boost"),
+            "a service skipped without Administrator says so instead of blaming Windows");
+        var setting = Make(SettingId, "Windows preference", RecoveryState.Skipped, RecoveryReason.AccessDenied);
+        check(setting.ReasonText(false) == "Windows blocked this during the boost. Nothing needed changing back.",
+            "other changes Windows blocked during the boost keep their wording");
     }
 
     private static void TrayTextFitsNotifyIcon(Action<bool, string> check)
@@ -863,6 +882,7 @@ internal static class RecoveryPanelChecks
         public void ClearRun() { Set("recoveryRun", null); }
         public void SetAdministratorPreview(bool? value) { Set("administratorPreview", value); }
         public int Attention() { return (int)type.GetMethod("RecoveryAttention", Private).Invoke(controller, null); }
+        public Button RecoveryNavButton() { return ((Dictionary<string, Button>)Get("nav"))["Recovery"]; }
         public IEnumerable<FrameworkElement> Elements() { return Logical(Host).OfType<FrameworkElement>(); }
         public FrameworkElement Find(string tag) { return Elements().FirstOrDefault(e => Equals(e.Tag, tag)); }
         public FrameworkElement FindInWindow(string tag) { return Logical(Window).OfType<FrameworkElement>().FirstOrDefault(e => Equals(e.Tag, tag)); }

@@ -199,7 +199,7 @@ namespace LawmurfTweaks
             bool active = recoveryRun.Current == id;
             controls.Reason.Text = active ? "Restoring now…" : controls.Row.ReasonText(recoveryRun.Administrator);
             SetRecoveryHelp(controls.Help, active ? null : controls.Row.HelpText(recoveryRun.Administrator));
-            controls.Older.Visibility = !active && controls.Row.OlderRecord ? Visibility.Visible : Visibility.Collapsed;
+            SetOlderRecordNote(controls.Older, !active && controls.Row.OlderRecord);
             controls.Progress.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
             if (controls.Retry != null) controls.Retry.Content = active ? "Retrying…" : "Retry";
         }
@@ -308,12 +308,20 @@ namespace LawmurfTweaks
             SelectRecoveryPage();
             if (!inspectionOnly) ShowWindow();
         }
+        // The badge, its screen reader name and the page must agree: a record that can't be read needs
+        // attention even though no change can be counted, so it shows "!" instead of a hidden or "0" badge.
         private void RefreshRecoveryBadge(int count)
         {
-            if (recoveryBadge == null || recoveryError != null) return;
-            recoveryBadge.Text = count.ToString();
-            recoveryBadgeBox.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            AutomationProperties.SetName(nav["Recovery"], count > 0 ? "Recovery, " + RecoveryCopy.Changes(count) + " not restored" : "Recovery");
+            if (recoveryBadge == null) return;
+            bool unreadable = recoveryError != null;
+            recoveryBadge.Text = unreadable ? "!" : count > 0 ? count.ToString() : "";
+            recoveryBadgeBox.Visibility = unreadable || count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Button button;
+            if (nav.TryGetValue("Recovery", out button)) AutomationProperties.SetName(button, RecoveryNavigationName(count, unreadable));
+        }
+        internal static string RecoveryNavigationName(int count, bool unreadable)
+        {
+            return unreadable ? "Recovery, needs attention" : count > 0 ? "Recovery, " + RecoveryCopy.Changes(count) + " not restored" : "Recovery";
         }
         private UIElement RecoveryNavigation()
         {
@@ -541,8 +549,8 @@ namespace LawmurfTweaks
             var reason = RecoveryText(row.ReasonText(administrator), 11, Text);
             var help = RecoveryText("", 10, Muted);
             SetRecoveryHelp(help, row.HelpText(administrator));
-            var older = RecoveryText("Some details weren’t recorded for this change.", 10, Muted);
-            older.Visibility = row.OlderRecord ? Visibility.Visible : Visibility.Collapsed;
+            var older = RecoveryText("", 10, Muted);
+            SetOlderRecordNote(older, row.OlderRecord);
             var line = new Border { Height = 2, Background = new LinearGradientBrush(new GradientStopCollection
             {
                 new GradientStop(Colors.White, 0), new GradientStop(Colors.White, 0.4), new GradientStop(Color.FromRgb(51,51,51), 0.4), new GradientStop(Color.FromRgb(51,51,51), 1)
@@ -705,6 +713,13 @@ namespace LawmurfTweaks
             button.IsEnabled = !busy && recoveryRun == null;
             button.Padding = new Thickness(11, 7, 11, 7);
             return button;
+        }
+        public const string OlderRecordText = "Some details weren’t recorded for this change.";
+        // Like the help line, a hidden note keeps no text, so screen readers can't read it out.
+        private static void SetOlderRecordNote(TextBlock target, bool show)
+        {
+            target.Text = show ? OlderRecordText : "";
+            target.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         }
         private static void SetRecoveryHelp(TextBlock target, string help)
         {

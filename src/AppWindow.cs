@@ -28,6 +28,7 @@ namespace LawmurfTweaks
         private readonly Dictionary<string, TextBlock> labels = new Dictionary<string, TextBlock>();
         private readonly List<TelemetryChart> charts = new List<TelemetryChart>();
         private readonly Dictionary<string, Button> nav = new Dictionary<string, Button>();
+        private bool closeLogged;
         private readonly DispatcherTimer timer;
         private readonly Stopwatch recoveryRetryClock = Stopwatch.StartNew();
         private readonly bool inspectionOnly, backgroundRequested, openWindow;
@@ -86,6 +87,8 @@ namespace LawmurfTweaks
             {
                 string item = name; var button = new Button { Content = name == "Recovery" ? (object)RecoveryNavigation() : (name == "Booster" ? "ϟ     " : "▣     ") + name, Style = (Style)Window.Resources["Nav"] };
                 button.Click += (s, e) => Navigate(item); nav[name] = button; navigation.Children.Add(button);
+                // Its content is a panel (label and badge), so it has no name of its own until one is set.
+                if (name == "Recovery") System.Windows.Automation.AutomationProperties.SetName(button, RecoveryNavigationName(0, false));
             }
             ((Button)Window.FindName("DataFolderButton")).Click += (s, e) => Open(store.DirectoryPath);
             WireDesktopButton("SettingsButton", ShowAppSettings);
@@ -695,6 +698,9 @@ namespace LawmurfTweaks
             if (fpsCapture != null) { var capture = fpsCapture; fpsCapture = null; Task.Run(() => capture.Dispose()); }
             if (input != null) { input.Dispose(); input = null; }
             if (tray != null) { tray.Dispose(); tray = null; }
+            // Shutdown can reach here twice (a session end during Exit, or the retry after a failed close), so log once.
+            if (closeLogged) return;
+            closeLogged = true;
             store.Log(AppRuntime.CloseRecoveryMessage(boost.Active || store.Exists("boost-journal.json")));
         }
         public void HandleSessionEnding(object sender, SessionEndingCancelEventArgs e)

@@ -436,11 +436,11 @@ namespace LawmurfTweaks
                     return;
                 }
                 if (WindowsSystem.IsProtectedName(change.Name))
-                { SetPriorityRecovery(change, RecoveryState.Skipped, WindowsSystem.ProtectedGameMessage); report.Add(change.Name + ": priority skipped (" + WindowsSystem.ProtectedGameMessage + ")"); return; }
+                { SetPriorityRecovery(change, RecoveryState.Skipped, WindowsSystem.ProtectedGameMessage, applied: false); report.Add(change.Name + ": priority skipped (" + WindowsSystem.ProtectedGameMessage + ")"); return; }
                 if (change.Original == value)
-                { SetPriorityRecovery(change, RecoveryState.Skipped, "The game already has the requested priority."); report.Add(change.Name + ": priority skipped (already set)."); return; }
+                { SetPriorityRecovery(change, RecoveryState.Skipped, "The game already has the requested priority.", applied: false); report.Add(change.Name + ": priority skipped (already set)."); return; }
                 if (change.Original == (int)ProcessPriorityClass.High || change.Original == (int)ProcessPriorityClass.RealTime)
-                { SetPriorityRecovery(change, RecoveryState.Skipped, "The game's existing higher priority was kept."); report.Add(change.Name + ": priority skipped (already " + (change.Original == (int)ProcessPriorityClass.High ? "High" : "Realtime") + "; kept)."); return; }
+                { SetPriorityRecovery(change, RecoveryState.Skipped, "The game's existing higher priority was kept.", applied: false); report.Add(change.Name + ": priority skipped (already " + (change.Original == (int)ProcessPriorityClass.High ? "High" : "Realtime") + "; kept)."); return; }
                 AddRecoveryRecord(Journal.Processes, change);
                 journaled = true;
                 SetPriorityRecovery(change, RecoveryState.PendingRestore);
@@ -448,7 +448,7 @@ namespace LawmurfTweaks
                 if (!TryChangeGamePriority(change, change.Original, value, out processChanged, game.StartTicks > 0))
                 {
                     string reason = processChanged ? GameDetector.ProcessChanged : "skipped (priority changed before apply)";
-                    SetPriorityRecovery(change, RecoveryState.Skipped, reason);
+                    SetPriorityRecovery(change, RecoveryState.Skipped, reason, applied: false);
                     RemoveRecoveryRecord(Journal.Processes, change);
                     report.Add(change.Name + ": priority " + reason);
                     return;
@@ -458,7 +458,7 @@ namespace LawmurfTweaks
             catch (Exception error)
             {
                 if (change == null) SetRecovery("game-priority", null, pid, 0, RecoveryState.Skipped, error.Message);
-                else SetPriorityRecovery(change, journaled ? RecoveryState.PendingRestore : RecoveryState.Skipped, error.Message);
+                else SetPriorityRecovery(change, journaled ? RecoveryState.PendingRestore : RecoveryState.Skipped, error.Message, applied: journaled);
                 report.Add("Process " + pid + (journaled ? " priority apply could not be confirmed: " : " unchanged: ") + error.Message);
             }
         }
