@@ -108,7 +108,7 @@ namespace LawmurfTweaks
             if (!inspectionOnly) Window.Loaded += (s, e) => OnLoaded();
             latest = telemetry.Read(); history.Add(latest); Navigate("Booster");
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; timer.Tick += (s, e) => Tick();
-            if (!inspectionOnly) store.Log("Booster opened. Waiting for setup before monitoring starts.");
+            if (!inspectionOnly) store.Log(data.SetupCompleted && data.ModesConfigured ? "Booster opened." : "Booster opened. Waiting for setup before monitoring starts.");
             RefreshPower(); UpdateMetrics(); SetStatus(recoveryError != null || RecoveryAttention() > 0 ? RecoveryStatusLine() : recovered.Count > 0 ? String.Join(" ", recovered) : data.AutomaticGameProfiles ? "Automatic profiles on. Waiting for a recognised or tracked game." : "Manual mode. Choose your settings, then Boost now.");
             RefreshTray();
         }
@@ -605,11 +605,13 @@ namespace LawmurfTweaks
             }
             catch (Exception error) { store.Log("Startup game discovery unavailable: " + error.Message); }
         }
+        private string CurrentGameLabel()
+        { return activeGame != null ? activeGame.Name : boost.Active ? "Boost active · no game detected" : "Waiting for a game"; }
         private void UpdateMetrics()
         {
             if (latest == null) return;
             Set("cpu", latest.Cpu.ToString("0") + "%"); Set("ram", (latest.UsedMemoryMb / 1024).ToString("0.0") + " / " + (latest.TotalMemoryMb / 1024).ToString("0.0") + " GB");
-            Set("currentGame", activeGame == null ? "Waiting for a game" : activeGame.Name);
+            Set("currentGame", CurrentGameLabel());
             Set("performanceStatus", performanceStatus);
             Set("sessionImpact", SessionImpact());
             Set("detected", selection.IsSuppressed ? "Automatic boost paused for this game. Press Boost to resume." : gamePids.Count == 0 ? "Recognises " + GameProfiles.SupportedGameCount + " game titles plus your imported games." : gamePids.Count + " game process(es) detected · checks every 4 seconds");

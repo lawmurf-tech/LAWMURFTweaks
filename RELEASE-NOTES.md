@@ -13,6 +13,9 @@ Prepared on **8 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `
   - A copied plan such as Ultimate Performance shows its name from Windows instead of "Custom plan". The name is read when the row is recorded, so rows saved by 2.1.0 still say "Custom plan".
   - A service skipped because the app wasn't open as Administrator now says so, instead of "Windows blocked this during the boost".
 - **Log.** The "Booster closed" recovery message is written once at shutdown, not twice.
+- **Booster page during a manual boost.** The status line no longer says "No active boost" while a boost is running, and the game panel says "Boost active · no game detected" instead of "Waiting for a game".
+- **Recovery summary.** A manual boost without a game reads "Last boost: Manual · …" instead of "Manual · Manual".
+- **Activity log.** Startup logs "Booster opened." and only adds "Waiting for setup" when setup hasn't been completed.
 
 ## Testing
 

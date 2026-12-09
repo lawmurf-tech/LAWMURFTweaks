@@ -767,6 +767,15 @@ internal static class RecoveryPanelChecks
 
     private static void FinishedWordingMatchesOutcome(Action<bool, string> check)
     {
+        var now = new DateTime(2026, 12, 9, 15, 0, 0, DateTimeKind.Local);
+        var manual = new RecoverySummary { StartedUtc = now.AddMinutes(-5).ToUniversalTime(), EndedUtc = now.AddMinutes(-4).ToUniversalTime() };
+        manual.Rows.Add(Make("plan", "Gaming power plan", RecoveryState.Skipped, RecoveryReason.NoChange));
+        string manualLine = manual.DescribeSession(now);
+        check(manualLine.StartsWith("Last boost: Manual · today ", StringComparison.Ordinal) && !manualLine.Contains("Manual · Manual"),
+            "a manual boost without a game names Manual once");
+        manual.Mode = "Performance"; manual.Game = "Fortnite";
+        check(manual.DescribeSession(now).StartsWith("Last boost: Performance mode · Fortnite · today ", StringComparison.Ordinal),
+            "an automatic boost names its mode and game");
         var summary = new RecoverySummary();
         summary.Rows.Add(Make("restore", "Restored", RecoveryState.Restored, RecoveryReason.Unknown));
         check(RecoveryCopy.Finished(summary)[0] == "1 restored. Nothing left to restore.", "completed recovery counts restored rows");

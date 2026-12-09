@@ -209,8 +209,9 @@ namespace LawmurfTweaks
             var date = start.Date == localNow.Date ? "today " : start.Date == localNow.Date.AddDays(-1) ? "yesterday " : start.ToString("dd MMM yyyy ");
             var end = Interrupted ? " – stopped suddenly" : !EndedUtc.HasValue ? "" : " – " + EndedUtc.Value.ToLocalTime().ToString("HH:mm");
             var mode = String.IsNullOrWhiteSpace(Mode) ? "Manual" : Mode + " mode";
-            var game = String.IsNullOrWhiteSpace(Game) ? "Manual" : Game;
-            return "Last boost: " + mode + " · " + game + " · " + date + start.ToString("HH:mm") + end + " · " + RecoveryCopy.Changes(Rows.Count) + " recorded";
+            // A manual boost without a game used to read "Manual · Manual"; leave the game out instead.
+            var game = String.IsNullOrWhiteSpace(Game) ? "" : Game + " · ";
+            return "Last boost: " + mode + " · " + game + date + start.ToString("HH:mm") + end + " · " + RecoveryCopy.Changes(Rows.Count) + " recorded";
         }
     }
 
