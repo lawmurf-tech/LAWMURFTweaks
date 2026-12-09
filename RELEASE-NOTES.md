@@ -1,6 +1,6 @@
 # LAWMURF Tweaks 2.1.1
 
-Prepared on **8 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
+Prepared on **9 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
 
 2.1.1 fixes Recovery page bugs listed as known issues in 2.1.0. It adds no new tweaks and doesn't change how changes are made or restored. Settings, tracked games and recovery records carry over from 2.1.0.
 

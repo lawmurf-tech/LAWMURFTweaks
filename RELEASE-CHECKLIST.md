@@ -1,6 +1,6 @@
 # Release checklist — 2.1.1 Recovery fixes
 
-Status: **in preparation (2026-12-08)**. Pushing and publishing are the project owner's decisions.
+Status: **in preparation (2026-12-09)**. Pushing and publishing are the project owner's decisions.
 
 - [ ] `build.ps1 -Test` passes on Windows, including the new Recovery checks (badge "!" on an unreadable record, Recovery button name, hidden older-record note, skipped priority and service wording, Ultimate Performance plan name).
 - [ ] **Windows build and checks** passes on the pull request.
