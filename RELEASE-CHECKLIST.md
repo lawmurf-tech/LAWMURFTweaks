@@ -25,7 +25,7 @@ New in 2.2.0:
 - [ ] Declining the prompt continues with standard access.
 - [x] As Administrator in Performance: `WSearch` stopped during the game and running again when it closed; `DiagTrack`, already disabled, was left alone (Among Us, 2026-12-09).
 - [x] As Administrator in Ultimate (Among Us, 2026-12-09): `BITS` stopped during the game and running again afterwards. `wuauserv`, `DoSvc`, `DiagTrack` and the Edge, Google and Mozilla updaters weren't running and were left alone. Adobe was reported as not installed.
-- [x] **Found and fixed:** Windows Search took longer than 4 s to stop and to start. The boost reported an error, and the restore stayed pending with Search already running again. Now a stop or start that Windows has accepted counts as done (`fb33be6` follow-up). Re-test on the next build: a Search record shouldn't be left pending.
+- [x] **Found and fixed:** Windows Search took longer than 4 s to stop and to start. The boost reported an error, and the restore stayed pending with Search already running again. Now a stop or start that Windows has accepted counts as done (`9d7b6fd`). Re-test on the next build: a Search record shouldn't be left pending.
 - [ ] Stopping `wuauserv` and `DoSvc` while they're running (they were idle in this test). Record what happens if Windows refuses to stop `DoSvc`.
 - [x] An updater that is installed but not running changes nothing (Edge, Google, Mozilla); one that isn't installed is reported as not installed (Adobe) (2026-12-09).
 - [x] Wallpaper Engine is paused (28 of 28 threads) and resumed (2026-12-09).
