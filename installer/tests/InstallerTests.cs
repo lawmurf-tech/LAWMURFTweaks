@@ -301,9 +301,13 @@ internal static class InstallerTests
         Directory.CreateDirectory(Path.Combine(f.Root, "Data")); string journal = Path.Combine(f.Root, "Data", "boost-journal.json"); File.WriteAllText(journal, "keep recovery"); File.WriteAllText(Path.Combine(f.Root, "notes.txt"), "keep note");
         f.Engine.Uninstall(m => { });
         Check(InstallIdentity.OwnedNames.All(n => !File.Exists(Path.Combine(f.Root, n))) && !f.Platform.Registered, "uninstall removes exactly its owned files and app integration");
+        Check(f.Platform.Reverts == 1, "uninstall asks the app to put back per-game graphics preferences before removing it");
         Check(File.ReadAllText(journal) == "keep recovery" && File.ReadAllText(Path.Combine(f.Root, "notes.txt")) == "keep note", "uninstall keeps recovery, user files and the nonempty directory");
         Throws<IOException>(() => f.Engine.Uninstall(m => { }), "a second uninstall cannot remove unowned leftovers");
         f = new Fixture("uninstall-clean"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }); f.Engine.Uninstall(m => { }); Check(!Directory.Exists(f.Root), "an empty installation directory is removed without recursive deletion");
+        f = new Fixture("uninstall-revert-fails"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }); f.Platform.FailRevert = true;
+        var messages = new List<string>(); f.Engine.Uninstall(messages.Add);
+        Check(!Directory.Exists(f.Root) && messages.Any(m => m.Contains("Graphics preferences weren't put back")), "a failed graphics-preference revert is reported and doesn't block uninstall");
         f = new Fixture("uninstall-failed"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices { StartMenu = true, Desktop = true }, m => { }); f.Platform.FailRemove = true;
         Throws<IOException>(() => f.Engine.Uninstall(m => { }), "failed integration removal reports an uninstall failure");
         Check(f.Platform.Registered && f.Engine.ReadReceipt() != null && InstallIdentity.OwnedNames.All(n => File.Exists(Path.Combine(f.Root, n))), "failed uninstall restores registration and leaves a valid installation");
@@ -334,5 +338,7 @@ internal static class InstallerTests
         public void Remove(string root) { Registered = StartMenu = Desktop = false; Version = null; if (FailRemove) throw new IOException("simulated removal failure"); }
         public void Restore(string root, object value) { Restores++; var state = (State)value; Registered = state.Registered; StartMenu = state.StartMenu; Desktop = state.Desktop; Version = state.Version; }
         public void EnsureAppClosed(string root) { Closed++; if (FailClose) throw new IOException("simulated pending app restoration"); }
+        public int Reverts; public bool FailRevert;
+        public string RevertAppSettings(string root) { Reverts++; if (FailRevert) throw new IOException("simulated revert failure"); return null; }
     }
 }

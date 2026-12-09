@@ -21,6 +21,9 @@ namespace LawmurfTweaks
         private readonly Storage store;
         private readonly AppData data;
         private readonly BoostService boost;
+        private GpuPreferences gpuPreferences;
+        private bool? gpuChoicePreview; // hidden renders only
+        private GpuPreferences Gpu { get { return gpuPreferences ?? (gpuPreferences = new GpuPreferences(store, inspectionOnly ? new MemoryGpuPreferenceRegistry() : null)); } }
         private readonly GameProfileSession sessions;
         private readonly GameSelectionState selection = new GameSelectionState();
         private readonly Telemetry telemetry = new Telemetry();

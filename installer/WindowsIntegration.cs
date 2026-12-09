@@ -117,6 +117,17 @@ namespace Lawmurf.Setup
                 }
             }
         }
+        public string RevertAppSettings(string root)
+        {
+            string app = Path.Combine(root, InstallIdentity.AppFile);
+            if (!File.Exists(app)) return null;
+            var start = new ProcessStartInfo(app, "--revert-gpu-preferences --installed") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
+            using (var request = Process.Start(start))
+            {
+                if (request == null || !request.WaitForExit(15000)) return "Some per-game graphics preferences may not have been put back. Check Settings > System > Display > Graphics.";
+                return request.ExitCode == 0 ? null : "Some per-game graphics preferences weren't put back. Check Settings > System > Display > Graphics; details are in the app's activity log.";
+            }
+        }
         public void EnsureAppClosed(string root)
         {
             string app = Path.Combine(root, InstallIdentity.AppFile);

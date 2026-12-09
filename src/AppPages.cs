@@ -251,14 +251,17 @@ namespace LawmurfTweaks
                 var set = SmallButton("Set .exe", () => {
                     if (!CanEditGameLibrary) return;
                     var dialog = new OpenFileDialog { Filter = "Executable (*.exe)|*.exe", CheckFileExists = true };
-                    if (dialog.ShowDialog(gamesDialog) == true && CanEditGameLibrary && !RefuseProtectedGame(dialog.FileName)) { string previousPath = captured.Executable; captured.Executable = dialog.FileName; try { Save(); } catch { captured.Executable = previousPath; throw; } RefreshGamesDialog(); }
+                    if (dialog.ShowDialog(gamesDialog) == true && CanEditGameLibrary && !RefuseProtectedGame(dialog.FileName)) { string previousPath = captured.Executable; captured.Executable = dialog.FileName; try { Save(); } catch { captured.Executable = previousPath; throw; } MoveGpuPreference(previousPath, captured.Executable); RefreshGamesDialog(); }
                 }); set.Tag = "game-set-exe-" + game.Id;
                 var remove = SmallButton("Remove", () => {
                     if (!CanEditGameLibrary) return;
                     int index = data.Games.IndexOf(captured); if (index < 0) return;
-                    data.Games.RemoveAt(index); try { Save(); } catch { data.Games.Insert(index, captured); throw; } RefreshGamesDialog();
+                    data.Games.RemoveAt(index); try { Save(); } catch { data.Games.Insert(index, captured); throw; }
+                    ReleaseGpuPreference(captured.Executable); RefreshGamesDialog();
                 }); remove.Tag = "game-remove-" + game.Id; set.IsEnabled = remove.IsEnabled = CanEditGameLibrary;
-                panel.Children.Add(Columns(new[] { 3.0, 3.1 }, Stack(choose, Gap(3), OneLine(String.IsNullOrEmpty(game.Executable) ? "Choose a gameplay .exe" : game.Executable, 9, Muted)), Row(GameModeOverridePicker(captured), Inset(set, 8), Inset(remove, 6)))); panel.Children.Add(Gap(18));
+                var details = Stack(choose, Gap(3), OneLine(String.IsNullOrEmpty(game.Executable) ? "Choose a gameplay .exe" : game.Executable, 9, Muted));
+                var gpu = GpuPreferenceCheck(captured); if (gpu != null) { details.Children.Add(Gap(4)); details.Children.Add(gpu); }
+                panel.Children.Add(Columns(new[] { 3.0, 3.1 }, details, Row(GameModeOverridePicker(captured), Inset(set, 8), Inset(remove, 6)))); panel.Children.Add(Gap(18));
             }
             panel.Children.Add(Gap(6));
             var previous = SmallButton("← Previous", () => { gamesDialogPage--; RefreshGamesDialog(); }); previous.IsEnabled = gamesDialogPage > 0;
@@ -266,6 +269,46 @@ namespace LawmurfTweaks
             var launch = SmallButton("Boost & launch selected", () => { gamesDialog.Close(); BeginBoost(true); }); launch.IsEnabled = !busy && !boost.Active && data.Games.Any(g => g.Id == selectedGameId);
             panel.Children.Add(Row(previous, Inset(T((gamesDialogPage + 1) + " / " + pages, 11, Muted), 14, 14), next, Inset(launch, 16), Inset(SmallButton("Close", () => gamesDialog.Close()), 8)));
             gamesDialog.Content = new Border { Padding = new Thickness(22), Child = panel };
+        }
+        // Per-game graphics preference. Shown only when Windows reports more than one graphics adapter.
+        private UIElement GpuPreferenceCheck(Game game)
+        {
+            bool choice = gpuChoicePreview ?? (!inspectionOnly && GraphicsAdapters.HasChoice);
+            if (!choice || !GpuPreferences.ValidExecutable(game.Executable)) return null;
+            bool enabled;
+            try { enabled = Gpu.IsEnabled(game.Executable); } catch (Exception error) { store.Log("Graphics preference could not be read: " + error.Message); enabled = false; }
+            var check = new CheckBox { Content = T("Use the high-performance GPU", 10, Text), IsChecked = enabled, IsEnabled = CanEditGameLibrary, Tag = "game-gpu-" + game.Id,
+                ToolTip = "Sets Windows' graphics preference for this game to High performance (Settings > System > Display > Graphics). Windows applies it the next time the game starts. Unticking, removing the game or uninstalling the app puts back the previous choice." };
+            System.Windows.Automation.AutomationProperties.SetName(check, "Use the high-performance GPU for " + game.Name);
+            OnToggle(check, () => {
+                if (!CanEditGameLibrary) { RefreshGamesDialog(); return; }
+                try
+                {
+                    if (check.IsChecked == true) { Gpu.Enable(game.Executable); store.Log(game.Name + ": graphics preference set to High performance."); SetStatus(game.Name + " will use the high-performance GPU from its next start."); }
+                    else { string message = Gpu.Disable(game.Executable); if (message != null) store.Log(message); SetStatus(game.Name + ": graphics preference put back. Applies from its next start."); }
+                }
+                catch (Exception error) { Error(error); }
+                RefreshGamesDialog();
+            });
+            return check;
+        }
+        private void ReleaseGpuPreference(string executable)
+        {
+            if (!GpuPreferences.ValidExecutable(executable)) return;
+            try { string message = Gpu.Disable(executable); if (message != null) store.Log(message); }
+            catch (Exception error) { store.Log("Graphics preference not put back: " + error.Message); SetStatus("The game was removed, but its graphics preference couldn't be put back. Check Settings > System > Display > Graphics."); }
+        }
+        private void MoveGpuPreference(string previous, string current)
+        {
+            if (!GpuPreferences.ValidExecutable(previous) || String.Equals(previous, current, StringComparison.OrdinalIgnoreCase)) return;
+            bool was;
+            try { was = Gpu.IsEnabled(previous); } catch (Exception) { was = false; }
+            ReleaseGpuPreference(previous);
+            if (was && GpuPreferences.ValidExecutable(current))
+            {
+                try { Gpu.Enable(current); store.Log("Graphics preference moved to " + current + "."); }
+                catch (Exception error) { store.Log("Graphics preference not moved: " + error.Message); }
+            }
         }
         private void ShowOtherApps()
         {

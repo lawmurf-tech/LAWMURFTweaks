@@ -34,6 +34,8 @@ namespace Lawmurf.Setup
         void Remove(string root);
         void Restore(string root, object state);
         void EnsureAppClosed(string root);
+        // Asks the installed app to put back per-user settings it keeps outside a boost (graphics preferences). Never blocks removal.
+        string RevertAppSettings(string root);
     }
     public static class InstallIdentity
     {
@@ -351,9 +353,13 @@ exit 1";
             InstallSafety.Root(root, parent); var receipt = ReadReceipt();
             if (receipt == null) throw new IOException("No recognised installation was found. Nothing was removed.");
             report("Waiting for the app to restore settings and exit…"); integration.EnsureAppClosed(root);
+            report("Putting back per-game graphics preferences…");
+            string reverted = null;
+            try { reverted = integration.RevertAppSettings(root); } catch (Exception error) { reverted = "Graphics preferences weren't put back: " + error.Message; }
             InstallSafety.Root(root, parent); object external = integration.Capture(root); var before = CaptureFiles();
             try
             {
+                if (!String.IsNullOrEmpty(reverted)) report(reverted);
                 report("Removing application files and shortcuts…"); integration.Remove(root);
                 foreach (string name in receipt.Files.Select(f => f.Name)) File.Delete(InstallSafety.Owned(root, name));
                 File.Delete(InstallSafety.Owned(root, InstallIdentity.ReceiptFile));

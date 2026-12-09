@@ -47,6 +47,7 @@ internal static class Tests
             GamingPowerChecks.Run(Check, Store);
             LiveRegressionChecks.Run(Check, Store);
             ServiceTargetChecks.Run(Check, Store);
+            GpuPreferenceChecks.Run(Check, Store);
             Console.WriteLine("\n" + checks + " checks passed. Fixtures and rendered views: " + root); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
