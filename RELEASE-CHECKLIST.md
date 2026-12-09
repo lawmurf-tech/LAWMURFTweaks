@@ -32,7 +32,7 @@ New in 2.2.0:
 ## Release
 
 - [ ] Set `ReleaseDate` in `release.ps1` and the date in RELEASE-NOTES.md.
-- [ ] Fill in the SHA-256 hashes in RELEASE-NOTES.md from the tested files, and copy the release files to `releases.2.0\`.
+- [ ] Fill in the SHA-256 hashes in RELEASE-NOTES.md from the tested files, and copy the release files to `releases\2.2.0\`.
 - [ ] Tag `v2.2.0` and publish, on the owner's go-ahead.
 
 # Release checklist — 2.1.1 Recovery fixes
