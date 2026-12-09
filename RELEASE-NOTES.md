@@ -19,7 +19,7 @@ Prepared on **9 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `
 
 ## Testing
 
-Automated checks cover each fix. 2.1.1 hasn't been tested live yet, and none of the fixes has been tried with a screen reader. Everything listed under 2.1.0's *Known limitations* below still applies.
+Automated checks cover each fix: 1,502 app checks and 87 installer checks passed. Live, on the one Windows 11 test PC on 9 December 2026, with these exact files: setup updated an installed 2.1.1 test build and kept settings and 40 tracked games; a manual boost with no game running started and restored, with the power plan unchanged; the new Booster, Recovery and log wording showed as expected; and the app logged "Booster closed" once at exit. Restoring a real game's changes on 2.1.1 hasn't been tested live yet, and none of the fixes has been tried with a screen reader. Everything listed under 2.1.0's *Known limitations* below still applies.
 
 ## Known issues
 
@@ -30,7 +30,15 @@ Automated checks cover each fix. 2.1.1 hasn't been tested live yet, and none of 
 
 ## Checking your download
 
-Before running a file, check that its SHA-256 hash matches `SHA256SUMS.txt` from the release. In PowerShell, run `Get-FileHash "$HOME\Downloads\LawmurfTweaks-Setup-2.1.1.exe" -Algorithm SHA256`. The hashes will be listed here once the release files are built and tested.
+This release isn't code-signed, so Windows SmartScreen may say the publisher is unknown. Before running a file, check that its SHA-256 hash matches this list. In PowerShell, run `Get-FileHash "$HOME\Downloads\LawmurfTweaks-Setup-2.1.1.exe" -Algorithm SHA256`, changing the folder if you saved the file somewhere else. PowerShell shows the hash in capital letters, which is fine.
+
+| File | SHA-256 |
+| --- | --- |
+| `LawmurfTweaks-Setup-2.1.1.exe` | `7fc33ffd39448d7bb044e4c85f7c61c8e7baee36c1c965a40e267ce2b4f4863a` |
+| `LawmurfTweaks-v2.1.1-booster-win-x64.zip` | `53901368cb17d36200b964b3d5bcb97cabd8ff961e50a9a439c89cec3f163a7a` |
+| `LawmurfTweaks.exe` (inside the installer and the portable ZIP) | `06ebe3a914942fa6984919faaddc6814a4aa6b756b6706f09465dafa19f32d41` |
+
+The source ZIP's hash is in `SHA256SUMS.txt`. It can't be listed here because the source ZIP contains these notes. If a hash doesn't match, don't run the file, and report it on the Issues page.
 
 ---
 
