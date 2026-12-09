@@ -28,7 +28,7 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 
 ## Testing
 
-Automated: 1,610 app checks and 102 installer checks passed, and the release packages passed final verification.
+Automated: 1,609 app checks and 102 installer checks passed, and the release packages passed final verification.
 
 Live, on one Windows 11 PC without Administrator (2026-12-09):
 
