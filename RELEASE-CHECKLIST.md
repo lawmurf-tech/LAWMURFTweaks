@@ -4,7 +4,7 @@ Status: **draft candidate on branch `claude/2.2.0-known-issues`; partly live-tes
 
 ## Automated
 
-- [x] `release.ps1`: **1,607 app checks and 101 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
+- [x] `release.ps1`: **1,608 app checks and 101 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
 - [ ] **Windows build and checks** passes on the pull request.
 
 ## Live checks (Windows 11 test PC)

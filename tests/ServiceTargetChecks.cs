@@ -32,7 +32,8 @@ public static class ServiceTargetChecks
             "Windows Update, Delivery Optimization and BITS can be paused, and older records stay restorable");
         Check(RecoveryRow.NameFor("service", "DoSvc") == "Delivery Optimization" && RecoveryRow.NameFor("service", "GoogleUpdaterService140.0.7339.0") == "Google updater"
             && RecoveryRow.NameFor("service", "unknown") == "Windows service", "Recovery names new services and versioned updater services");
-        Check(BoostService.ReportLabel("service", "updater-google") == "Google updater" && BoostService.ReportLabel("service", "BITS") == "Background Intelligent Transfer (BITS) (BITS)",
+        Check(BoostService.ReportLabel("service", "updater-google") == "Google updater" && BoostService.ReportLabel("service", "BITS") == "Background Intelligent Transfer (BITS)"
+            && BoostService.ReportLabel("service", "GoogleUpdaterService140.0.7339.0") == "Google updater (GoogleUpdaterService140.0.7339.0)",
             "Activity names an updater group and a single service");
     }
 

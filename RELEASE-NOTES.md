@@ -22,11 +22,11 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 - The installer and portable ZIP now include the MIT `LICENSE`.
 - If the uninstaller's temporary folder is locked, it retries for about 20 seconds. A folder left behind by an earlier uninstall is removed the next time setup runs, if it holds only the uninstall helper.
 - **Switch to Balanced:** if the app can't confirm it made the leftover "LAWMURF gaming session" plan, it now names the plan and asks whether to delete it, instead of leaving it for you to find in Power Options. The app also records the plan's ID before creating it, so this should no longer happen with new boosts.
-- Activity names the service a skipped change was about, for example "Windows Search indexing (WSearch): skipped without changes", instead of "service".
+- Activity names the service in every line about it (paused, restored or skipped), for example "Windows Search indexing (WSearch): restore checked", instead of "service".
 
 ## Testing
 
-Automated: 1,607 app checks and 101 installer checks passed, and the release packages passed final verification.
+Automated: 1,608 app checks and 101 installer checks passed, and the release packages passed final verification.
 
 Live, on one Windows 11 PC without Administrator (2026-12-09):
 

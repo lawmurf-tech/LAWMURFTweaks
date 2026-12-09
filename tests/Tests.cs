@@ -183,6 +183,11 @@ internal static class Tests
         service.Start(new Preferences { HighPerformance = false, BlockWindowsKey = true }, new int[0], () => { });
         Check(!store.Exists("desktop-key-guard.off") && store.Exists("boost-journal.json"), "Game Desktop key guard is armed only for an active selected boost");
         service.Restore(); Check(store.Exists("desktop-key-guard.off") && !store.Exists("boost-journal.json"), "restore releases Game Desktop Windows-key blocking even while its game keeps running");
+        store = Store("named-service-lines"); platform = new FakeTweaks(store); service = new BoostService(store, new FakeSystem(), platform);
+        var started = service.Start(new Preferences { HighPerformance = false, Services = new List<string> { "WSearch" } }, new int[0], () => { });
+        var restored = service.Restore();
+        Check(started.Contains("Windows Search indexing (WSearch): applied.") && restored.Contains("Windows Search indexing (WSearch): restore checked.") && !started.Concat(restored).Any(l => l.StartsWith("service", StringComparison.Ordinal)),
+            "Activity names the service it paused and restored");
         store = Store("externally-stopped-service"); platform = new FakeTweaks(store) { ExternalServiceStop = true }; service = new BoostService(store, new FakeSystem(), platform);
         service.Start(new Preferences { HighPerformance = false, Services = new List<string> { "WSearch" } }, new int[0], () => { });
         Check(service.Journal.Tweaks.Count == 0, "service stopped before our stop request leaves no restart record");

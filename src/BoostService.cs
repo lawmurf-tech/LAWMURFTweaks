@@ -355,13 +355,14 @@ namespace LawmurfTweaks
                 catch (Exception e) { store.Log(change.Key + ": focus update skipped: " + e.Message); }
             }
         }
-        // Activity names the service a skip or failure was about, e.g. "Windows Search indexing (WSearch)", not just "service".
+        // Activity names the service a line is about, e.g. "Windows Search indexing (WSearch)", not just "service".
         internal static string ReportLabel(string key, string argument)
         {
             if (key != "service" || String.IsNullOrEmpty(argument)) return key;
             var group = ServiceTargets.Find(argument);
             if (group != null && group.IsGroup) return group.DisplayName;
-            return RecoveryRow.NameFor(key, argument) + " (" + argument + ")";
+            string name = RecoveryRow.NameFor(key, argument);
+            return name.EndsWith("(" + argument + ")", StringComparison.OrdinalIgnoreCase) ? name : name + " (" + argument + ")";
         }
         private TweakChange TryTweak(string key, int pid, string argument, List<string> report, long expectedStartTicks = 0)
         {
@@ -410,11 +411,11 @@ namespace LawmurfTweaks
                         ? (change.Details == null || change.Details.Count == 0 ? "No change was applied." : String.Join(" ", change.Details))
                         : "Working-set trimming has no setting to restore.");
                     RemoveRecoveryRecord(Journal.Tweaks, change);
-                    if (change.NoChange) { report.Add(key + ": no action was needed; no restore scheduled."); return null; }
+                    if (change.NoChange) { report.Add(ReportLabel(key, change.Argument ?? argument) + ": no action was needed; no restore scheduled."); return null; }
                 }
                 if (key != "trim") SetRecovery(change, RecoveryState.PendingRestore);
                 bool focusControl = key == "sticky" || key == "filter" || key == "toggle" || key == "mouse-acceleration";
-                report.Add(key + (String.IsNullOrEmpty(argument) || (key == "power-session" || key == "game-qos") ? "" : " [" + argument + "]") + (focusControl ? ": session control ready; follows game focus." : ": applied."));
+                report.Add((key == "service" ? ReportLabel(key, change.Argument ?? argument) : key + (String.IsNullOrEmpty(argument) || (key == "power-session" || key == "game-qos") ? "" : " [" + argument + "]")) + (focusControl ? ": session control ready; follows game focus." : ": applied."));
                 return change;
             }
             catch (Exception error)
@@ -580,7 +581,7 @@ namespace LawmurfTweaks
                     restoredBeforeSave.Remove(change);
                     if (change.Key == "power-session" && skipReason == null)
                         report.Add(change.WasAlreadyOriginal ? "Session power plan was already back to the original." : "Session power plan restored. The temporary copy was removed.");
-                    else report.Add(change.Key + (skipReason == null ? ": restore checked." : ": restore skipped. " + skipReason));
+                    else report.Add(ReportLabel(change.Key, change.Argument) + (skipReason == null ? ": restore checked." : ": restore skipped. " + skipReason));
                 }
                 catch (Exception error)
                 {
