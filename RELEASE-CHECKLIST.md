@@ -1,3 +1,40 @@
+# Release checklist — 2.2.0
+
+Status: **draft candidate on branch `claude/2.2.0-known-issues`, not live-tested**. Pushing and publishing are the project owner's decisions.
+
+## Automated
+
+- [x] `release.ps1`: **1,607 app checks and 101 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
+- [ ] **Windows build and checks** passes on the pull request.
+
+## Live checks (Windows 11 test PC)
+
+Carried over from 2.1.x:
+
+- [ ] A real game boost restores itself when the game closes, with the expected Recovery rows.
+- [ ] PID reuse during a restore; the automatic restore retry; Stop tracking.
+- [ ] **Switch to Balanced**, including the new "Delete leftover power plan?" confirmation.
+- [ ] The helper restores a boost after the app is ended abruptly.
+- [ ] Optional: Narrator reads the Recovery button and rows, and the new Administrator banner.
+
+New in 2.2.0:
+
+- [ ] Without Administrator, the Booster page names the service controls; **Restart as Administrator** relaunches elevated; declining the prompt continues with standard access.
+- [ ] As Administrator in Ultimate: `wuauserv`, `DoSvc` and `BITS` are stopped during the game and running again afterwards. Record what happens if Windows refuses to stop `DoSvc`.
+- [ ] An updater that is installed but not running (e.g. `edgeupdate`) changes nothing; one that isn't installed is reported as not installed.
+- [ ] Widgets, Wallpaper Engine and iCloud are paused and resumed.
+- [ ] On a PC with two GPUs: the GPU choice appears in Games, shows in Settings > System > Display > Graphics, and is put back on untick, game removal and uninstall. On a single-GPU PC it's hidden.
+- [ ] Upgrade from 2.1.1 keeps settings and tracked games and adds `LICENSE`.
+- [ ] Uninstall leaves no `LawmurfTweaks-Uninstall-*` folder in `%TEMP%`, including when the folder is briefly locked.
+- [ ] FFXIV benchmark: Off, Performance and Ultimate through the app's recorder, compared with 2.1.1. Report the result; promise no gain.
+- [ ] Optional: Windows 10 install, boost and restore smoke test.
+
+## Release
+
+- [ ] Set `ReleaseDate` in `release.ps1` and the date in RELEASE-NOTES.md.
+- [ ] Fill in the SHA-256 hashes in RELEASE-NOTES.md from the tested files, and copy the release files to `releases.2.0\`.
+- [ ] Tag `v2.2.0` and publish, on the owner's go-ahead.
+
 # Release checklist — 2.1.1 Recovery fixes
 
 Status: **unsigned release candidate, built from 8211c22 on 2026-12-09**. Pushing and publishing are the project owner's decisions.

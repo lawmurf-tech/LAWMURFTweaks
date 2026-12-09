@@ -1,3 +1,45 @@
+# LAWMURF Tweaks 2.2.0
+
+**Draft: not released yet.** Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
+
+2.2.0 makes Performance and Ultimate do more with Windows' own background services, adds three app groups and a per-game graphics choice, and fixes the 2.1.1 known issues. Settings, tracked games and recovery records carry over from 2.1.x.
+
+## What's new
+
+- **Modes now decide which services pause.** Before, the game's type decided this, so Open paused the same services as Ultimate.
+  - **Performance** pauses Windows Search indexing and Connected User Experiences (diagnostics) for every game.
+  - **Ultimate** also pauses Windows Update, **Delivery Optimization** (update downloads and peer-to-peer uploads) and **BITS** (background downloads for Windows and apps).
+  - **Open** is unchanged.
+- **App updaters.** Ultimate also pauses the **Microsoft Edge**, **Google**, **Mozilla** and **Adobe Acrobat** updater services during play. You can turn them on in Performance. An updater is paused only when its program is in its vendor's Program Files folder. Updaters usually run briefly; if one isn't running, nothing changes.
+- **Administrator reminder.** Service controls need Administrator. When the selected mode includes any and the app isn't running as Administrator, the Booster page names them and offers **Restart as Administrator** or **Not now**. It never appears during a boost, so the Windows permission prompt can't interrupt a game.
+- **High-performance GPU per game.** On PCs with more than one graphics adapter, such as many laptops, **Games** can set Windows' graphics preference for a game to High performance. Windows applies it the next time the game starts. Unticking, removing the game or uninstalling the app puts the previous choice back. A choice you make later in Windows Settings is kept.
+- **More app groups:** Windows Widgets, Wallpaper Engine and iCloud. Performance and Ultimate can pause them; Open pauses only iCloud syncing when it has no window.
+
+The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for each one, its source, and the ideas that were considered and left out.
+
+## Fixed
+
+- The installer and portable ZIP now include the MIT `LICENSE`.
+- If the uninstaller's temporary folder is locked, it retries for about 20 seconds. A folder left behind by an earlier uninstall is removed the next time setup runs, if it holds only the uninstall helper.
+- **Switch to Balanced:** if the app can't confirm it made the leftover "LAWMURF gaming session" plan, it now names the plan and asks whether to delete it, instead of leaving it for you to find in Power Options. The app also records the plan's ID before creating it, so this should no longer happen with new boosts.
+- Activity names the service a skipped change was about, for example "Windows Search indexing (WSearch): skipped without changes", instead of "service".
+
+## Testing
+
+Automated: 1,607 app checks and 101 installer checks passed, and the release packages passed final verification. Native changes are tested with fakes; the new services, updaters and GPU preference haven't been tested live yet. Live results will be added here before release.
+
+## Known issues
+
+- Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
+- An updater's own schedule can start it again during a game. The app reports this and doesn't stop it again.
+- The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
+
+## Checking your download
+
+Hashes will be listed here from the exact files tested live.
+
+---
+
 # LAWMURF Tweaks 2.1.1
 
 Prepared on **9 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).

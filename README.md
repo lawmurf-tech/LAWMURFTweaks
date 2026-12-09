@@ -1,24 +1,24 @@
-# LAWMURF Tweaks — Booster Edition 2.1.1
+# LAWMURF Tweaks — Booster Edition 2.2.0
 
-Windows gaming booster with **81 gaming-focused controls**, category tabs, automatic game profiles, three boost modes, measured RAM popups and FPS recordings. The catalogue targets game CPU scheduling, power response, memory pressure, competing background activity, capture overhead and game input. Every control explains its game relevance and links a source. **All controls are available in Open, Performance and Ultimate performance**, as well as manual selections.
+Windows gaming booster with **90 gaming-focused controls**, category tabs, automatic game profiles, three boost modes, measured RAM popups and FPS recordings. The catalogue targets game CPU scheduling, power response, memory pressure, competing background activity, capture overhead and game input. Every control explains its game relevance and links a source. **All controls are available in Open, Performance and Ultimate performance**, as well as manual selections.
 
 The performance audit removed **65 entries** from the earlier 133-control candidate and added **13 gaming controls**. Explorer appearance, desktop themes, advertising/privacy switches, clipboard clearing, shell suspension, separate Game Desktop and four unrelated service targets are absent from the active catalogue. Old recovery records can still restore earlier changes.
 
-Results depend on hardware, cooling, game and background load; **no meaningful FPS gain was found in testing on one PC, and no FPS or latency gain is promised**. Input guards preserve gameplay continuity and pointer behaviour rather than increasing frame rate. 2.1.1 is **not code-signed**, so Windows SmartScreen may warn about an unknown publisher. Check the download's SHA-256 hash against [RELEASE-NOTES.md](RELEASE-NOTES.md) before running it. Live testing so far covers one Windows 11 PC; see [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
+Results depend on hardware, cooling, game and background load; **no meaningful FPS gain was found in testing on one PC, and no FPS or latency gain is promised**. Input guards preserve gameplay continuity and pointer behaviour rather than increasing frame rate. 2.2.0 is **not code-signed**, so Windows SmartScreen may warn about an unknown publisher. Check the download's SHA-256 hash against [RELEASE-NOTES.md](RELEASE-NOTES.md) before running it. Live testing so far covers one Windows 11 PC; see [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
 
 ## Install or run portable
 
 Requires Windows 10/11 x64 and .NET Framework 4.8 or a compatible newer Framework. A .NET SDK is not required.
 
-- **Installer:** `LawmurfTweaks-Setup-2.1.1.exe`, an offline per-user installer for `%LOCALAPPDATA%\Programs\LawmurfTweaks`. Startup remains optional.
-- **Portable:** extract `LawmurfTweaks-v2.1.1-booster-win-x64.zip` and run `LawmurfTweaks.exe`.
-- **Source:** `LawmurfTweaks-v2.1.1-github-source.zip`; see [PUBLISHING.md](PUBLISHING.md). No GitHub publication happens automatically.
+- **Installer:** `LawmurfTweaks-Setup-2.2.0.exe`, an offline per-user installer for `%LOCALAPPDATA%\Programs\LawmurfTweaks`. Startup remains optional.
+- **Portable:** extract `LawmurfTweaks-v2.2.0-booster-win-x64.zip` and run `LawmurfTweaks.exe`.
+- **Source:** `LawmurfTweaks-v2.2.0-github-source.zip`; see [PUBLISHING.md](PUBLISHING.md). No GitHub publication happens automatically.
 
-Installer, portable and source packages include [the complete feature inventory](FEATURES-2.0.0.md). End-user packages include the pinned PresentMon recorder for offline use.
+Installer, portable and source packages include [the complete feature inventory](FEATURES-2.0.0.md) and the MIT `LICENSE`. End-user packages include the pinned PresentMon recorder for offline use.
 
 ## Tabs and automatic modes
 
-The tabs are **Game (5), CPU & Power (14), Memory (3), Input (5), Recording (3), Apps (49) and Services (2)**, with additional **All** and **Selected** views. Search combines with the active tab. Category counts refer to independently selectable controls; aliases and process instances do not inflate them.
+The tabs are **Game (5), CPU & Power (14), Memory (3), Input (5), Recording (3), Apps (52) and Services (8)**, with additional **All** and **Selected** views. Search combines with the active tab. Category counts refer to independently selectable controls; aliases and process instances do not inflate them.
 
 With **Choose tweaks automatically** enabled, select the default mode, then edit controls directly in its tabs. Each mode saves its own enabled/disabled overrides, applies them on game detection and restores owned changes when gameplay ends. Before gameplay the grid previews the mode configuration; browsing or editing starts no boost. **Customise modes** offers a detailed tabbed editor and **Reset this mode**. Restore an active boost before editing.
 
@@ -26,11 +26,11 @@ A game's explicit mode in **Games** takes precedence over the default. The capti
 
 | Mode | Default background behaviour |
 |---|---|
-| Ultimate performance | Broadest optional-app reduction, including selected chat/music groups. Requests game power, unparking, priority and HighQoS, with pressure-aware RAM trimming. |
-| Performance | Reduces optional browser/work/sync activity and requests game priority/HighQoS. Preserves communication/music groups. Uses pressure-aware RAM trimming. |
+| Ultimate performance | Broadest optional-app reduction, including selected chat/music groups. Requests game power, unparking, priority and HighQoS, with pressure-aware RAM trimming. With Administrator, also pauses Windows Search indexing, diagnostics, Windows Update, Delivery Optimization, BITS and the Edge, Google, Mozilla and Adobe updaters. |
+| Performance | Reduces optional browser/work/sync activity and requests game priority/HighQoS. Preserves communication/music groups. Uses pressure-aware RAM trimming. With Administrator, also pauses Windows Search indexing and diagnostics. |
 | Open | Preserves visible app families. Eligible unfocused work/browser processes can receive lower CPU/memory priority and EcoQoS. Pauses only reviewed windowless utilities; leaves RAM trimming off. |
 
-The 49/40/9 pause-group and 49/40/40 resource-group policies remain available before personal exceptions. Foreground families, games, the booster, Windows essentials, drivers, launchers, OBS and anti-cheat are protected. Pausing suspends an eligible process; it does not uninstall or terminate it. Paused calls, downloads, autosave and syncing wait until restoration.
+The 52/43/10 pause-group and 52/43/43 resource-group policies remain available before personal exceptions. Foreground families, games, the booster, Windows essentials, drivers, launchers, OBS and anti-cheat are protected. Pausing suspends an eligible process; it does not uninstall or terminate it. Paused calls, downloads, autosave and syncing wait until restoration.
 
 ## New game performance controls
 
@@ -49,7 +49,9 @@ Windows Game Mode and capture preferences use allowlisted per-user values. The g
 
 ## Retained controls and recovery
 
-Game scheduling, temporary power/unparking, background CPU/memory/EcoQoS, pressure-aware working-set trimming, optional idle Windows Update pause, input guards and reviewed app pauses remain available. The only service targets are **Windows Search indexing** and **Connected User Experiences**; they matter when doing competing work and may provide no benefit while idle. Audio, security, networking, drivers and anti-cheat services remain excluded.
+Game scheduling, temporary power/unparking, background CPU/memory/EcoQoS, pressure-aware working-set trimming, Windows Update pause, input guards and reviewed app pauses remain available. The service targets are **Windows Search indexing**, **Connected User Experiences**, **Delivery Optimization**, **BITS** and the **Edge, Google, Mozilla and Adobe updaters**; they matter when doing competing work and may provide no benefit while idle. An updater is paused only when its program is in its vendor's Program Files folder. Service controls need Administrator: the Booster page names them and offers **Restart as Administrator** before a game starts. Audio, security, networking, drivers, SysMain and anti-cheat services remain excluded.
+
+**Games** can set Windows' graphics preference for a tracked game to **High performance** on PCs with more than one graphics adapter. Windows applies it the next time the game starts. Unticking, removing the game or uninstalling the app puts the previous choice back, and a choice you later make in Windows Settings is kept.
 
 Each changed setting enters the recovery journal before mutation. Restoration compares owned state and preserves detectable later edits. Unsupported operations, no-ops and failed restoration are reported separately from selections. A pending restoration blocks replacement by another boost.
 

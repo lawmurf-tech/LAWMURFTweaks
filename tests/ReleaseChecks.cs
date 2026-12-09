@@ -16,7 +16,18 @@ public static class ReleaseChecks
 {
     public static void Run(Action<bool, string> Check, string artifactRoot)
     {
-        ModelChecks(Check); RecoveryConcurrencyChecks(Check, artifactRoot); RecoveryGenerationChecks(Check, artifactRoot); DialogChecks(Check, artifactRoot);
+        VersionChecks(Check); ModelChecks(Check); RecoveryConcurrencyChecks(Check, artifactRoot); RecoveryGenerationChecks(Check, artifactRoot); DialogChecks(Check, artifactRoot);
+    }
+    // build.ps1 and build-installer.ps1 check the app's file version against VERSION; these places are set by hand.
+    private static void VersionChecks(Action<bool, string> Check)
+    {
+        string root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".."));
+        string version = File.ReadAllText(Path.Combine(root, "VERSION")).Trim();
+        Func<string, string> read = relative => File.ReadAllText(Path.Combine(root, relative));
+        Check(read(@"src\Shell.xaml").Contains("Text=\"v" + version + "\""), "the window's version label matches VERSION");
+        Check(read(@"src\AssemblyInfo.cs").Contains("AssemblyFileVersion(\"" + version + ".0\")") && read(@"src\AssemblyInfo.cs").Contains("AssemblyVersion(\"" + version + ".0\")"), "the app's assembly versions match VERSION");
+        Check(read(@"installer\InstallerCore.cs").Contains("public const string Version = \"" + version + "\";"), "the installer's product version matches VERSION");
+        Check(read(@"installer\SetupProgram.cs").Contains("AssemblyFileVersion(\"" + version + ".0\")") && read(@"installer\SetupProgram.cs").Contains("AssemblyVersion(\"" + version + ".0\")"), "setup's assembly versions match VERSION");
     }
     private static void ModelChecks(Action<bool, string> Check)
     {

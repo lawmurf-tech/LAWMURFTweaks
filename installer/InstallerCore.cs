@@ -40,7 +40,7 @@ namespace Lawmurf.Setup
     public static class InstallIdentity
     {
         public const string ProductId = "LawmurfTweaks.PerUser";
-        public const string Version = "2.1.1";
+        public const string Version = "2.2.0";
         public const string AppFile = "LawmurfTweaks.exe";
         public const string UninstallerFile = "LawmurfTweaks.Uninstall.exe";
         public const string ReceiptFile = "install-receipt.json";
