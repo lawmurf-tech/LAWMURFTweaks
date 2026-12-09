@@ -318,6 +318,8 @@ internal static class InstallerTests
     }
     private static void RegistrationRules()
     {
+        using (var self = Process.GetCurrentProcess())
+            Check(String.Equals(WindowsIntegration.ProcessImagePath(self), self.MainModule.FileName, StringComparison.OrdinalIgnoreCase), "setup reads a process's program path with the limited query it keeps for an app running as Administrator");
         string app = Path.Combine(fixtures, "Programs", "LawmurfTweaks", "LawmurfTweaks.exe");
         Check(WindowsIntegration.CommandTargets("\"" + app + "\" --startup --background", app), "startup removal recognizes the quoted installed app command");
         Check(!WindowsIntegration.CommandTargets("\"" + app + ".other\" --startup", app), "startup removal rejects prefix lookalikes");

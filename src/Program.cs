@@ -42,11 +42,11 @@ namespace LawmurfTweaks
                 }
                 var storage = new Storage(directory);
                 bool first;
-                using (var mutex = new Mutex(true, AppInstanceChannel.InstanceName(directory), out first))
+                using (var mutex = AppInstanceChannel.CreateInstanceMutex(directory, out first))
                 {
                     if (!first)
                     {
-                        if (AppInstanceChannel.SignalExisting(directory, false) < 0 && !args.Contains("--background") && !args.Contains("--startup")) MessageBox.Show("LAWMURF Tweaks is already running. Open it from the notification area, or close that instance before reopening it.", "LAWMURF Tweaks");
+                        if (AppInstanceChannel.SignalExisting(directory, false) < 0 && !args.Contains("--background") && !args.Contains("--startup")) MessageBox.Show("LAWMURF Tweaks is already running, possibly as Administrator. Open it from the notification area, or choose Exit app in that instance before reopening it.", "LAWMURF Tweaks");
                         return 0;
                     }
                     try

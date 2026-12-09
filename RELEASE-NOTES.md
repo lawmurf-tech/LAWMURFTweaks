@@ -22,12 +22,13 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 - The installer and portable ZIP now include the MIT `LICENSE`.
 - If the uninstaller's temporary folder is locked, it retries for about 20 seconds. A folder left behind by an earlier uninstall is removed the next time setup runs, if it holds only the uninstall helper.
 - **Switch to Balanced:** if the app can't confirm it made the leftover "LAWMURF gaming session" plan, it now names the plan and asks whether to delete it, instead of leaving it for you to find in Power Options. The app also records the plan's ID before creating it, so this should no longer happen with new boosts.
+- Setup can close the app when it's running as Administrator. Before, updating after **Restart as Administrator** failed with "A running LAWMURF process could not be verified". If setup still can't close it, it says to choose **Exit app**. Found in live testing.
 - A slow service, such as Windows Search, is no longer reported as failed when it takes more than 4 seconds to stop, and its restore is no longer left pending while it's starting again. Found in live testing.
 - Activity names the service in every line about it (paused, restored or skipped), for example "Windows Search indexing (WSearch): restore checked", instead of "service".
 
 ## Testing
 
-Automated: 1,609 app checks and 101 installer checks passed, and the release packages passed final verification.
+Automated: 1,610 app checks and 102 installer checks passed, and the release packages passed final verification.
 
 Live, on one Windows 11 PC without Administrator (2026-12-09):
 

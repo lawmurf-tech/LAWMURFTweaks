@@ -208,6 +208,21 @@ internal static class Tests
         Check(!WindowsTweaks.AllowedServices.ContainsKey("Audiosrv") && !WindowsTweaks.AllowedServices.ContainsKey("vgc") && !WindowsTweaks.AllowedServices.ContainsKey("Dhcp"), "audio, anti-cheat and network services are excluded");
         Check(BoostService.ReportLabel("service", "WSearch") == "Windows Search indexing (WSearch)" && BoostService.ReportLabel("service", "wuauserv") == "Pause automatic updates (wuauserv)"
             && BoostService.ReportLabel("power-session", "x") == "power-session", "Activity skip lines name the service they are about");
+        string channelData = Path.Combine(Path.GetTempPath(), "lawmurf-channel-" + Guid.NewGuid().ToString("N"));
+        bool firstInstance;
+        using (var instance = AppInstanceChannel.CreateInstanceMutex(channelData, out firstInstance))
+        using (var channel = new AppInstanceChannel(channelData, () => { }, () => { }))
+        {
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+            Func<System.Security.AccessControl.AuthorizationRuleCollection, bool> grantsUser = rules => rules.Cast<System.Security.AccessControl.AccessRule>()
+                .Any(r => r.IdentityReference.Equals(user) && r.AccessControlType == System.Security.AccessControl.AccessControlType.Allow);
+            bool eventOpen, mutexOpen;
+            using (var signal = System.Threading.EventWaitHandle.OpenExisting(AppInstanceChannel.InstanceName(channelData) + "-Shutdown", System.Security.AccessControl.EventWaitHandleRights.ReadPermissions))
+                eventOpen = grantsUser(signal.GetAccessControl().GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier)));
+            mutexOpen = grantsUser(instance.GetAccessControl().GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier)));
+            Check(firstInstance && eventOpen && mutexOpen && AppInstanceChannel.SignalExisting(channelData, false) == 1,
+                "the instance lock and signals grant the signed-in user access, so setup can ask an app running as Administrator to exit");
+        }
         var properties = typeof(Preferences).GetProperties().Select(p => p.Name).ToList();
         Check(properties.Contains("PreventEfficiencyThrottling") && properties.Contains("GamingPowerTweaks") && !properties.Contains("DisableSecurity") && !properties.Contains("RealtimePriority"), "preferences expose reviewed gaming QoS and power controls without security-disable or realtime-priority switches");
     }

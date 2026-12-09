@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
@@ -164,10 +166,29 @@ namespace LawmurfTweaks
         private volatile bool disposed;
         public static string InstanceName(string dataDirectory)
         { return @"Local\LawmurfTweaks-" + Storage.Hash(Encoding.UTF8.GetBytes(Path.GetFullPath(dataDirectory).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant())).Substring(0, 24); }
+        // An app restarted as Administrator would otherwise create these with a default DACL that only
+        // administrators can open, so setup and a second launch (both standard access) could neither
+        // reach it nor ask it to exit. Only the signed-in user is granted access, as for a normal start.
+        public static Mutex CreateInstanceMutex(string dataDirectory, out bool first)
+        {
+            var security = new MutexSecurity();
+            security.AddAccessRule(new MutexAccessRule(CurrentUser(), MutexRights.Synchronize | MutexRights.Modify, AccessControlType.Allow));
+            security.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), MutexRights.FullControl, AccessControlType.Allow));
+            return new Mutex(true, InstanceName(dataDirectory), out first, security);
+        }
+        internal static EventWaitHandleSecurity SignalSecurity()
+        {
+            var security = new EventWaitHandleSecurity();
+            security.AddAccessRule(new EventWaitHandleAccessRule(CurrentUser(), EventWaitHandleRights.Synchronize | EventWaitHandleRights.Modify, AccessControlType.Allow));
+            security.AddAccessRule(new EventWaitHandleAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), EventWaitHandleRights.FullControl, AccessControlType.Allow));
+            return security;
+        }
+        private static SecurityIdentifier CurrentUser() { using (var identity = WindowsIdentity.GetCurrent()) return identity.User; }
         public AppInstanceChannel(string dataDirectory, Action show, Action exit)
         {
-            activate = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName(dataDirectory) + "-Activate");
-            shutdown = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName(dataDirectory) + "-Shutdown");
+            bool created;
+            activate = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName(dataDirectory) + "-Activate", out created, SignalSecurity());
+            shutdown = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName(dataDirectory) + "-Shutdown", out created, SignalSecurity());
             activateWait = ThreadPool.RegisterWaitForSingleObject(activate, (state, timeout) => { if (!disposed) show(); }, null, Timeout.Infinite, false);
             shutdownWait = ThreadPool.RegisterWaitForSingleObject(shutdown, (state, timeout) => { if (!disposed) exit(); }, null, Timeout.Infinite, false);
         }

@@ -4,7 +4,7 @@ Status: **draft candidate on branch `claude/2.2.0-known-issues`; partly live-tes
 
 ## Automated
 
-- [x] `release.ps1`: **1,609 app checks and 101 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
+- [x] `release.ps1`: **1,610 app checks and 102 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
 - [ ] **Windows build and checks** passes on the pull request.
 
 ## Live checks (Windows 11 test PC)
@@ -23,7 +23,7 @@ New in 2.2.0:
 - [x] Activity names skipped services, e.g. "Windows Search indexing (WSearch): skipped without changes" (2026-12-09).
 - [x] **Restart as Administrator** relaunches elevated (UAC approved by the owner, 2026-12-09).
 - [ ] Declining the prompt continues with standard access.
-- [ ] **Found:** after **Restart as Administrator**, updating fails with "A running LAWMURF process could not be verified". Standard-access setup can't inspect the elevated app, and the message doesn't say to exit it from the tray. Fix the wording (or the check) before release.
+- [ ] **Found:** after **Restart as Administrator**, updating fails with "A running LAWMURF process could not be verified". Standard-access setup can't inspect the elevated app, and the message doesn't say to exit it from the tray. **Fixed in code:** the app grants the signed-in user access to its instance lock and exit signal, and setup reads the elevated app's path with the limited query. If it still can't close the app, setup says to choose Exit app. Live re-test: run setup while the new build runs as Administrator; it should close the app itself.
 - [x] Updating with the fixed build after exiting the elevated app kept settings; on exit the app cleared the pending Windows Search record (2026-12-09).
 - [x] As Administrator in Performance: `WSearch` stopped during the game and running again when it closed; `DiagTrack`, already disabled, was left alone (Among Us, 2026-12-09).
 - [x] As Administrator in Ultimate (Among Us, 2026-12-09): `BITS` stopped during the game and running again afterwards. `wuauserv`, `DoSvc`, `DiagTrack` and the Edge, Google and Mozilla updaters weren't running and were left alone. Adobe was reported as not installed.
