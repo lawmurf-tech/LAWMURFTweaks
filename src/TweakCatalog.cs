@@ -26,6 +26,12 @@ namespace LawmurfTweaks
     {
         public static readonly List<TweakDefinition> Options = Create();
         private static readonly Lazy<HashSet<string>> KnownProcessNames = new Lazy<HashSet<string>>(() => new HashSet<string>(Options.Where(t => t.ProcessNames != null).SelectMany(t => t.ProcessNames), StringComparer.OrdinalIgnoreCase));
+        // Selected controls that only work when the app runs as Administrator (Windows services and update pausing).
+        public static List<TweakDefinition> AdministratorOptions(Preferences selected)
+        {
+            if (selected == null) return new List<TweakDefinition>();
+            return Options.Where(o => (!String.IsNullOrEmpty(o.ServiceName) || o.Id == "updates") && o.Read(selected)).ToList();
+        }
         public static Preferences ApplyRecommended(Preferences previous)
         {
             var result = new Preferences { AutoBoost = previous.AutoBoost };

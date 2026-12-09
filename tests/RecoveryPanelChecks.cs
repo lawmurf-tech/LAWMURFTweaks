@@ -47,6 +47,32 @@ internal static class RecoveryPanelChecks
         RecoveryGateBlocksConcurrentWriters(check, store("recovery-gate-held"));
         ServiceRestoreTreatsPendingAsBusy(check);
         FinishedWordingMatchesOutcome(check);
+        AdministratorBannerBeforeBoost(check, store("administrator-banner"));
+    }
+
+    private static void AdministratorBannerBeforeBoost(Action<bool, string> check, Storage store)
+    {
+        var app = new HiddenApp(store);
+        app.SetAdministratorPreview(false);
+        app.Navigate("Booster");
+        var title = app.Find("administrator-banner-title") as TextBlock;
+        check(app.Find("administrator-banner") != null && title != null && title.Text.Contains("need Administrator") && title.Text.Contains("Windows Search indexing")
+            && app.Find("administrator-restart") is Button, "without Administrator, the Booster page names the selected service controls and offers a restart");
+        app.Render("administrator-banner");
+        ((Button)app.Find("administrator-not-now")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        string dismissed = (string)app.Data.GetType().GetProperty("AdministratorPromptDismissed").GetValue(app.Data, null);
+        check(app.Find("administrator-banner") == null && dismissed != null && dismissed.Contains("service-WSearch"), "Not now hides the reminder for this selection");
+        app.Data.GetType().GetProperty("AdministratorPromptDismissed").SetValue(app.Data, "performance|older-selection", null);
+        app.Navigate("Booster");
+        check(app.Find("administrator-banner") != null, "the reminder returns when the selection it was hidden for changes");
+        app.SetAdministratorPreview(true);
+        app.Navigate("Booster");
+        check(app.Find("administrator-banner") == null, "no reminder when the app already runs as Administrator");
+        app.SetAdministratorPreview(false);
+        app.MarkBoostActive();
+        app.Navigate("Booster");
+        check(app.Find("administrator-banner") == null, "no reminder during a boost, so the permission prompt never interrupts a game");
+        app.Window.Close();
     }
 
     private static BoostService Service(Storage store, FakeRegistry registry)
@@ -892,6 +918,7 @@ internal static class RecoveryPanelChecks
         }
         public void ClearRun() { Set("recoveryRun", null); }
         public void SetAdministratorPreview(bool? value) { Set("administratorPreview", value); }
+        public object Data { get { return Get("data"); } }
         public int Attention() { return (int)type.GetMethod("RecoveryAttention", Private).Invoke(controller, null); }
         public Button RecoveryNavButton() { return ((Dictionary<string, Button>)Get("nav"))["Recovery"]; }
         public IEnumerable<FrameworkElement> Elements() { return Logical(Host).OfType<FrameworkElement>(); }

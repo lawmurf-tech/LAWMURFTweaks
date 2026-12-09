@@ -30,6 +30,8 @@ namespace LawmurfTweaks
         {
             var recoveryBanner = RecoveryBanner();
             if (recoveryBanner != null) { host.Children.Add(recoveryBanner); host.Children.Add(Gap(10)); }
+            var administratorBanner = recoveryBanner == null ? AdministratorBanner() : null;
+            if (administratorBanner != null) { host.Children.Add(administratorBanner); host.Children.Add(Gap(10)); }
             CompactHeading("Game booster", "RAM & PC optimisation · " + TweakCatalog.Options.Count + " controls · hover a setting for details.");
             var automatic = new CheckBox { Content = T("Choose tweaks automatically", 12, Text, true), IsChecked = data.AutomaticGameProfiles, IsEnabled = !busy, Tag = "automatic-mode", Margin = new Thickness(0) };
             OnToggle(automatic, () => SetAutomaticMode(automatic.IsChecked == true));
@@ -97,6 +99,31 @@ namespace LawmurfTweaks
             host.Children.Add(Gap(4)); host.Children.Add(T("Ctrl + Alt + F11  Boost     ·     Ctrl + Alt + F12  Restore     ·     Profile choices are rules, not measured FPS gains.", 9, Muted));
         }
 
+        // Shown before a boost, never during one, so the Windows permission prompt can't interrupt a game.
+        private UIElement AdministratorBanner()
+        {
+            bool administrator = administratorPreview ?? (inspectionOnly || WindowsTweaks.IsAdministrator);
+            if (administrator || boost.Active || busy || exiting) return null;
+            var needed = TweakCatalog.AdministratorOptions(EditablePreferences());
+            if (needed.Count == 0) return null;
+            string signature = AdministratorPromptSignature(needed);
+            if (data.AdministratorPromptDismissed == signature) return null;
+            string names = String.Join(", ", needed.Select(o => o.Title));
+            var title = T(needed.Count + (needed.Count == 1 ? " selected control needs" : " selected controls need") + " Administrator: " + names + ".", 13, Text, true);
+            title.TextWrapping = TextWrapping.Wrap; title.Tag = "administrator-banner-title";
+            var detail = T("Without it, they're skipped and nothing is changed. Restart as Administrator now, before you start a game.", 11, Muted); detail.TextWrapping = TextWrapping.Wrap;
+            var restart = SmallButton("Restart as Administrator", RestartElevated); restart.Tag = "administrator-restart"; restart.IsEnabled = !busy;
+            var later = SmallButton("Not now", () => { data.AdministratorPromptDismissed = signature; Save(); SetStatus("Administrator reminder hidden until this mode's selection changes."); Navigate(page); });
+            later.Tag = "administrator-not-now"; later.Margin = new Thickness(8, 0, 0, 0);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
+            actions.Children.Add(restart); actions.Children.Add(later);
+            var card = Card(Stack(title, Gap(4), detail, actions), 14);
+            card.Tag = "administrator-banner";
+            System.Windows.Automation.AutomationProperties.SetName(card, "Administrator needed for " + names);
+            return card;
+        }
+        private string AdministratorPromptSignature(IEnumerable<TweakDefinition> needed)
+        { return (data.AutomaticGameProfiles ? EffectiveModeId() : "manual") + "|" + String.Join(",", needed.Select(o => o.Id).OrderBy(id => id, StringComparer.Ordinal)); }
         private string SelectionSummary()
         {
             var preferences = EditablePreferences();
