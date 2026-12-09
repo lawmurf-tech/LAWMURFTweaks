@@ -30,7 +30,7 @@ if (-not $SkipTests) {
 $manifest = [ordered]@{
     Product = 'LAWMURF Tweaks'
     Version = $version
-    ReleaseDate = '2026-12-08'
+    ReleaseDate = '2026-12-09'
     Status = 'Unsigned release candidate'
     Platform = 'Windows 10/11 x64; .NET Framework 4.8'
     AutomatedAppChecks = $appValidation
