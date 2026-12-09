@@ -1,14 +1,15 @@
 # Release checklist — 2.1.1 Recovery fixes
 
-Status: **in preparation (2026-12-09)**. Pushing and publishing are the project owner's decisions.
+Status: **unsigned release candidate, built from 8211c22 on 2026-12-09**. Pushing and publishing are the project owner's decisions.
 
-- [ ] `build.ps1 -Test` passes on Windows, including the new Recovery checks (badge "!" on an unreadable record, Recovery button name, hidden older-record note, skipped priority and service wording, Ultimate Performance plan name).
-- [ ] **Windows build and checks** passes on the pull request.
-- [ ] Live on the Windows 11 test PC: upgrade from 2.1.0 keeps settings, tracked games and any recovery record.
-- [ ] Live: a boost restores itself after the game closes, and Recovery shows the expected rows.
-- [ ] Live: the shutdown log shows "Booster closed" once.
+- [x] `build.ps1 -Test` passes on Windows, including the new Recovery checks (badge "!" on an unreadable record, Recovery button name, hidden older-record note, skipped priority and service wording, Ultimate Performance plan name): **1,502 app checks and 87 installer checks** in `release.ps1`.
+- [x] **Windows build and checks** passes on the pull requests (#2, #3).
+- [x] Live on the Windows 11 test PC: setup updated an installed 2.1.1 test build ("Update / repair") and kept settings and 40 tracked games. An earlier 2.1.1 test build was installed over the previous version the same day, also keeping them. No recovery record was pending either time.
+- [ ] Live: a boost restores itself after the game closes, and Recovery shows the expected rows. Only a manual boost with no game was tested (0 tweak records; power plan kept and restored as unchanged).
+- [x] Live: the shutdown log shows "Booster closed" once, and startup logs "Booster opened." without "Waiting for setup".
 - [ ] Optional: Narrator reads the Recovery button and rows correctly.
-- [ ] Fill in the SHA-256 hashes in RELEASE-NOTES.md from the tested files, then tag `v2.1.1` and upload those exact files.
+- [x] Fill in the SHA-256 hashes in RELEASE-NOTES.md from the tested files.
+- [ ] Rebuild only the source ZIP from the final commit, update its line in `SHA256SUMS.txt` and `release-manifest.json`, then tag `v2.1.1` and upload the tested files.
 
 # Release checklist — 2.1.0 recovery revision
 
