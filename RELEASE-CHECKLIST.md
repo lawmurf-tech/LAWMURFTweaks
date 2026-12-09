@@ -43,7 +43,7 @@ New in 2.2.0:
 ## Release
 
 - [x] Pre-release: RC1 notes, manifest status and hashes filled in; files copied to `releases\2.2.0\` (2026-12-09).
-- [ ] Publish the pre-release (`v2.2.0-rc.1`) on the owner's go-ahead.
+- [x] Published the pre-release **LAWMURF Tweaks 2.2.0 RC1** from tag `v2.2.0-rc.1` (commit `7f7ce75`, **Windows build and checks** passed) on 2026-12-09, with the tested files uploaded by hand. The downloaded assets match `SHA256SUMS.txt`, and 2.1.1 stays the latest release.
 - [ ] After the remaining live checks: set the final `ReleaseDate` and notes, rebuild, refresh the hashes, tag `v2.2.0` and publish on the owner's go-ahead.
 
 # Release checklist — 2.1.1 Recovery fixes
