@@ -16,8 +16,8 @@ namespace LawmurfTweaks
             if (busy || detecting || focusUpdating)
                 return boost.Active == lastSessionImpactActive ? lastSessionImpact
                     : boost.Active ? "Boost active · applied results appear in Activity." : NoActiveBoostImpact;
-            lastSessionImpactActive = boost.Active;
             lastSessionImpact = sessions.ReadJournal(journal => {
+                lastSessionImpactActive = journal != null;
                 if (journal == null) return NoActiveBoostImpact;
                 var applied = journal.Tweaks.Where(t => t.ApplyCompleted && !t.NoChange).ToList();
                 int paused = applied.Where(t => t.Key == "suspend").Select(t => t.Pid + "@" + t.StartTicks).Distinct().Count();

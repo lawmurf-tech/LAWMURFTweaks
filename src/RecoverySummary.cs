@@ -79,16 +79,16 @@ namespace LawmurfTweaks
                     : "This changed after the boost, so we kept the current setting.";
             if (Reason == RecoveryReason.TargetGone) return String.IsNullOrEmpty(Target)
                 ? "This setting isn't on this PC any more." : Target + " was closed, so there was nothing to change back.";
-            if (Reason == RecoveryReason.AccessDenied) return KeyOf(Id) == "service"
-                ? "Skipped because the app wasn't open as Administrator. Nothing was changed."
-                : "Windows blocked this during the boost. Nothing needed changing back.";
+            if (Reason == RecoveryReason.AccessDenied) return KeyOf(Id) != "service" ? "Windows blocked this during the boost. Nothing needed changing back."
+                : !administrator ? "Skipped because the app wasn't open as Administrator. Nothing was changed."
+                : "Windows didn't let the app pause this service during the boost, so it was left running.";
             return "This didn't need to be changed back.";
         }
         public string HelpText(bool administrator)
         {
             if (State == RecoveryState.PendingRestore) return "Press Restore now to finish.";
             if (Untracked) return IsSetting() ? "You can change it yourself in Windows Settings." : null;
-            if (State == RecoveryState.Skipped && Reason == RecoveryReason.AccessDenied && KeyOf(Id) == "service")
+            if (!administrator && State == RecoveryState.Skipped && Reason == RecoveryReason.AccessDenied && KeyOf(Id) == "service")
                 return "To include it, open the app as Administrator before your next boost.";
             if (State != RecoveryState.RetryAvailable) return null;
             if (Reason == RecoveryReason.AccessDenied) return !administrator ? "Fix: Open the app as Administrator, then Retry."

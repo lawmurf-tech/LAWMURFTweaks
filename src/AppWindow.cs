@@ -606,7 +606,7 @@ namespace LawmurfTweaks
             catch (Exception error) { store.Log("Startup game discovery unavailable: " + error.Message); }
         }
         private string CurrentGameLabel()
-        { return activeGame != null ? activeGame.Name : boost.Active ? "Boost active · no game detected" : "Waiting for a game"; }
+        { return activeGame != null ? activeGame.Name : boost.Active && !sessions.RestorePending ? "Boost active · no game detected" : "Waiting for a game"; }
         private void UpdateMetrics()
         {
             if (latest == null) return;

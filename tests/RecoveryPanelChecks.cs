@@ -420,6 +420,8 @@ internal static class RecoveryPanelChecks
         check(service.ReasonText(false).Contains("wasn't open as Administrator") && !service.ReasonText(false).Contains("Windows blocked")
             && service.HelpText(false).Contains("open the app as Administrator before your next boost"),
             "a service skipped without Administrator says so instead of blaming Windows");
+        check(!service.ReasonText(true).Contains("wasn't open as Administrator") && service.HelpText(true) == null,
+            "once the app runs as Administrator, a skipped service isn't blamed on missing Administrator");
         var setting = Make(SettingId, "Windows preference", RecoveryState.Skipped, RecoveryReason.AccessDenied);
         check(setting.ReasonText(false) == "Windows blocked this during the boost. Nothing needed changing back.",
             "other changes Windows blocked during the boost keep their wording");
