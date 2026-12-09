@@ -34,9 +34,10 @@ Live, on one Windows 11 PC without Administrator (2026-12-09):
 - The Administrator reminder listed the right controls in each mode, and Activity named the skipped services.
 - A Performance boost with a real game paused and resumed Firefox and Wallpaper Engine.
 - Ending the app mid-boost: the helper restored everything.
+- After **Restart as Administrator**, a Performance boost stopped Windows Search indexing during the game and started it again afterwards.
 - The GPU option stayed hidden on this single-GPU PC.
 
-**Not tested live yet:** stopping services as Administrator (including the new ones and the updaters), the GPU preference on a two-GPU PC, uninstall, and a benchmark. They're listed in `RELEASE-CHECKLIST.md`.
+**Not tested live yet:** the Ultimate services as Administrator (Windows Update, Delivery Optimization, BITS and the updaters), the GPU preference on a two-GPU PC, uninstall, and a benchmark. They're listed in `RELEASE-CHECKLIST.md`.
 
 ## Known issues
 

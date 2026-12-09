@@ -21,8 +21,10 @@ New in 2.2.0:
 
 - [x] Without Administrator, the Booster page names the service controls: 2 in Open and Performance, 9 in Ultimate (with Windows Update and the four updaters) (2026-12-09).
 - [x] Activity names skipped services, e.g. "Windows Search indexing (WSearch): skipped without changes" (2026-12-09).
-- [ ] **Restart as Administrator** relaunches elevated; declining the prompt continues with standard access.
-- [ ] As Administrator in Ultimate: `wuauserv`, `DoSvc` and `BITS` are stopped during the game and running again afterwards. Record what happens if Windows refuses to stop `DoSvc`.
+- [x] **Restart as Administrator** relaunches elevated (UAC approved by the owner, 2026-12-09).
+- [ ] Declining the prompt continues with standard access.
+- [x] As Administrator in Performance: `WSearch` stopped during the game and running again when it closed; `DiagTrack`, already disabled, was left alone (Among Us, 2026-12-09).
+- [ ] As Administrator in Ultimate (needs the mode set to Ultimate in the elevated window; automation can't click an elevated window): `wuauserv`, `DoSvc` and `BITS` are stopped during the game and running again afterwards. Record what happens if Windows refuses to stop `DoSvc`.
 - [ ] An updater that is installed but not running (e.g. `edgeupdate`) changes nothing; one that isn't installed is reported as not installed.
 - [x] Wallpaper Engine is paused (28 of 28 threads) and resumed (2026-12-09).
 - [ ] Widgets and iCloud are paused and resumed (not running on the test PC).
