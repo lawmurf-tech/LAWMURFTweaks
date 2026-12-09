@@ -1,6 +1,6 @@
-# LAWMURF Tweaks 2.2.0
+# LAWMURF Tweaks 2.2.0 — pre-release (release candidate 1)
 
-**Draft: not released yet.** Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
+**Pre-release, published for testing on 9 December 2026.** A few checks listed under *Testing* are still to be done before the final 2.2.0. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
 
 2.2.0 makes Performance and Ultimate do more with Windows' own background services, adds three app groups and a per-game graphics choice, and fixes the 2.1.1 known issues. Settings, tracked games and recovery records carry over from 2.1.x.
 
@@ -30,17 +30,26 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 
 Automated: 1,609 app checks and 102 installer checks passed, and the release packages passed final verification.
 
-Live, on one Windows 11 PC without Administrator (2026-12-09):
+Live, on one Windows 11 PC with one graphics adapter (2026-12-09):
 
 - The upgrade from 2.1.1 kept 40 tracked games, added `LICENSE` and removed 10 leftover uninstall folders.
 - The Administrator reminder listed the right controls in each mode, and Activity named the skipped services.
 - A Performance boost with a real game paused and resumed Firefox and Wallpaper Engine.
 - Ending the app mid-boost: the helper restored everything.
-- After **Restart as Administrator**, a Performance boost stopped Windows Search indexing during the game and started it again afterwards.
-- An Ultimate boost as Administrator stopped BITS and started it again afterwards. It left the services that weren't running alone and reported Adobe's updater as not installed.
+- **Restart as Administrator** relaunched the app with Administrator rights.
+- As Administrator, Performance and Ultimate boosts stopped Windows Search indexing and BITS during the game and started them again afterwards. Services that weren't running were left alone, and Adobe's updater was reported as not installed.
+- Setup updated the app while it was running as Administrator, after closing it itself.
 - The GPU option stayed hidden on this single-GPU PC.
 
-**Not tested live yet:** stopping Windows Update and Delivery Optimization while they're running, the GPU preference on a two-GPU PC, uninstall, and a benchmark. They're listed in `RELEASE-CHECKLIST.md`.
+**To check before the final release:**
+
+- declining the Windows permission prompt;
+- stopping Windows Update and Delivery Optimization while they're running;
+- the GPU preference on a PC with two graphics adapters;
+- uninstalling;
+- an FFXIV benchmark compared with 2.1.1.
+
+These are listed in `RELEASE-CHECKLIST.md`.
 
 ## Known issues
 
@@ -50,7 +59,15 @@ Live, on one Windows 11 PC without Administrator (2026-12-09):
 
 ## Checking your download
 
-Hashes will be listed here from the exact files tested live.
+This release isn't code-signed, so Windows SmartScreen may say the publisher is unknown. Before running a file, check that its SHA-256 hash matches this list. In PowerShell, run `Get-FileHash "$HOME\Downloads\LawmurfTweaks-Setup-2.2.0.exe" -Algorithm SHA256`, changing the folder if you saved the file somewhere else. PowerShell shows the hash in capital letters, which is fine.
+
+| File | SHA-256 |
+| --- | --- |
+| `LawmurfTweaks-Setup-2.2.0.exe` | `d7e95a198c7f101d552eb8adf142b16c59239b4550f99fc30cb889d24fa9a377` |
+| `LawmurfTweaks-v2.2.0-booster-win-x64.zip` | `ac304d73e3ae6ce19a8bfb3fcc2a1c6b331aa80b8671243f9700201408334a84` |
+| `LawmurfTweaks.exe` (inside the installer and the portable ZIP) | `62f173350c1e44e477e252d9ecf036921702e37832f5d61391aec3af43c69e6d` |
+
+The source ZIP's hash is in `SHA256SUMS.txt`. It can't be listed here because the source ZIP contains these notes. If a hash doesn't match, don't run the file, and report it on the Issues page.
 
 ---
 

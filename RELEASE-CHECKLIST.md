@@ -1,6 +1,6 @@
 # Release checklist — 2.2.0
 
-Status: **draft candidate on branch `claude/2.2.0-known-issues`; partly live-tested on 2026-12-09** (one Windows 11 PC, one NVIDIA GPU, app not elevated, Among Us as the test game). Pushing and publishing are the project owner's decisions.
+Status: **pre-release (release candidate 1) prepared 2026-12-09 from branch `claude/2.2.0-known-issues`; partly live-tested** (one Windows 11 PC, one NVIDIA GPU, Among Us as the test game; service tests with the app restarted as Administrator). Pushing and publishing are the project owner's decisions.
 
 ## Automated
 
@@ -42,9 +42,9 @@ New in 2.2.0:
 
 ## Release
 
-- [ ] Set `ReleaseDate` in `release.ps1` and the date in RELEASE-NOTES.md.
-- [ ] Fill in the SHA-256 hashes in RELEASE-NOTES.md from the tested files, and copy the release files to `releases\2.2.0\`.
-- [ ] Tag `v2.2.0` and publish, on the owner's go-ahead.
+- [x] Pre-release: RC1 notes, manifest status and hashes filled in; files copied to `releases\2.2.0\` (2026-12-09).
+- [ ] Publish the pre-release (`v2.2.0-rc.1`) on the owner's go-ahead.
+- [ ] After the remaining live checks: set the final `ReleaseDate` and notes, rebuild, refresh the hashes, tag `v2.2.0` and publish on the owner's go-ahead.
 
 # Release checklist — 2.1.1 Recovery fixes
 
