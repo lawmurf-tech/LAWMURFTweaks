@@ -23,9 +23,11 @@ New in 2.2.0:
 - [x] Activity names skipped services, e.g. "Windows Search indexing (WSearch): skipped without changes" (2026-12-09).
 - [x] **Restart as Administrator** relaunches elevated (UAC approved by the owner, 2026-12-09).
 - [ ] Declining the prompt continues with standard access.
+- [ ] **Found:** after **Restart as Administrator**, updating fails with "A running LAWMURF process could not be verified". Standard-access setup can't inspect the elevated app, and the message doesn't say to exit it from the tray. Fix the wording (or the check) before release.
+- [x] Updating with the fixed build after exiting the elevated app kept settings; on exit the app cleared the pending Windows Search record (2026-12-09).
 - [x] As Administrator in Performance: `WSearch` stopped during the game and running again when it closed; `DiagTrack`, already disabled, was left alone (Among Us, 2026-12-09).
 - [x] As Administrator in Ultimate (Among Us, 2026-12-09): `BITS` stopped during the game and running again afterwards. `wuauserv`, `DoSvc`, `DiagTrack` and the Edge, Google and Mozilla updaters weren't running and were left alone. Adobe was reported as not installed.
-- [x] **Found and fixed:** Windows Search took longer than 4 s to stop and to start. The boost reported an error, and the restore stayed pending with Search already running again. Now a stop or start that Windows has accepted counts as done (`9d7b6fd`). Re-test on the next build: a Search record shouldn't be left pending.
+- [x] **Found and fixed:** Windows Search took longer than 4 s to stop and to start. The boost reported an error, and the restore stayed pending with Search already running again. Now a stop or start that Windows has accepted counts as done (`9d7b6fd`). Re-tested with the fixed build (Ultimate, Among Us, 2026-12-09): `WSearch` and `BITS` stopped during the game, both running again afterwards, and nothing was left pending.
 - [ ] Stopping `wuauserv` and `DoSvc` while they're running (they were idle in this test). Record what happens if Windows refuses to stop `DoSvc`.
 - [x] An updater that is installed but not running changes nothing (Edge, Google, Mozilla); one that isn't installed is reported as not installed (Adobe) (2026-12-09).
 - [x] Wallpaper Engine is paused (28 of 28 threads) and resumed (2026-12-09).
