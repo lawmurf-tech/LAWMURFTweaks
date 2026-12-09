@@ -24,7 +24,10 @@ public static class ModeChecks
         var upgraded = new JavaScriptSerializer().Deserialize<AppData>("{\"SetupCompleted\":true,\"AutomaticGameProfiles\":false,\"Preferences\":{\"BackgroundApps\":[\"chrome\"]},\"Games\":[]}");
         Check(upgraded.SetupCompleted && !upgraded.ModesConfigured && !upgraded.AutomaticGameProfiles && upgraded.Preferences.BackgroundApps.Single() == "chrome", "a completed legacy setup still needs the new review and preserves saved manual choices");
         var ultimate = BoostModes.PauseTargets("ultimate"); var performance = BoostModes.PauseTargets("performance"); var open = BoostModes.PauseTargets("open");
-        Check(ultimate.Count == 49 && performance.Count == 40 && open.Count == 9, "mode policies choose 49, 40 and 9 independent app groups");
+        Check(ultimate.Count == 52 && performance.Count == 43 && open.Count == 10, "mode policies choose 52, 43 and 10 independent app groups");
+        foreach (string name in new[] { "Widgets", "WidgetService", "wallpaper32", "wallpaper64", "iCloudDrive", "iCloudServices" })
+            Check(performance.Any(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)) && !WindowsSystem.IsProtectedName(name), "Performance and Ultimate can pause the 2.2.0 app group for " + name);
+        Check(open.Any(t => t.ProcessName == "iCloudDrive") && !open.Any(t => t.ProcessName == "wallpaper32" || t.ProcessName == "Widgets"), "Open adds only windowless iCloud syncing");
         Check(open.All(t => performance.Any(p => p.Id == t.Id)) && performance.All(t => ultimate.Any(p => p.Id == t.Id)), "less intrusive modes use strict subsets of the optional app targets");
         foreach (string name in new[] { "Discord", "Spotify", "Zoom", "ms-teams", "slack", "WhatsApp", "Telegram", "Signal" })
             Check(!performance.Any(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)) && ultimate.Any(t => t.ProcessNames.Contains(name, StringComparer.OrdinalIgnoreCase)), "Performance preserves a useful app that Ultimate can pause: " + name);
@@ -38,7 +41,7 @@ public static class ModeChecks
         Check(decisions[0].Options.PauseUpdates && !decisions[1].Options.PauseUpdates && !decisions[2].Options.PauseUpdates, "only Ultimate pauses Windows Update by default");
         Check(decisions[2].Options.BackgroundOnly && !decisions[0].Options.BackgroundOnly && !decisions[1].Options.BackgroundOnly, "Open mode limits pauses to windowless app families");
         Check(decisions.All(d => d.Options.LowerBackgroundCpuPriority && d.Options.LowerBackgroundMemoryPriority && d.Options.BackgroundEcoQos && d.Options.BackgroundResourceApps.Count > 0), "every automatic mode has reviewed soft CPU, memory and QoS targets as well as its own pause policy");
-        Check(BoostModes.ResourceTargets("open").Count == 40 && BoostModes.ResourceTargets("performance").Count == 40 && BoostModes.ResourceTargets("ultimate").Count == 49, "Open softly manages the larger work/browser set while keeping visible apps running");
+        Check(BoostModes.ResourceTargets("open").Count == 43 && BoostModes.ResourceTargets("performance").Count == 43 && BoostModes.ResourceTargets("ultimate").Count == 52, "Open softly manages the larger work/browser set while keeping visible apps running");
         foreach (string name in new[] { "Discord", "Spotify", "Zoom", "ms-teams", "slack", "WhatsApp", "PhoneExperienceHost", "Telegram", "Signal" })
             Check(!decisions[1].Options.BackgroundResourceApps.Contains(name, StringComparer.OrdinalIgnoreCase) && !decisions[2].Options.BackgroundResourceApps.Contains(name, StringComparer.OrdinalIgnoreCase), "Performance and Open preserve communication/music from soft controls too: " + name);
         foreach (string name in new[] { "vivaldi", "waterfox", "notepad++", "sublime_text", "idea64", "pycharm64", "webstorm64", "rider64", "studio64", "GitHubDesktop", "Everything", "MEGAsync" })

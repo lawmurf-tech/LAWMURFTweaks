@@ -44,7 +44,7 @@ public static class Quality195Checks
         TweakCatalog.Options.Single(t => t.Id == "background-cpu").Write(selected, true);
         string before = new JavaScriptSerializer().Serialize(selected);
         Check(AutomaticPolicy.Filter("  STUDIO64  ", "Apps", selected).Single().ProcessName == "studio64", "search matches executable names case-insensitively and trims surrounding spaces");
-        Check(AutomaticPolicy.Filter(null, "Game", selected).Count == TweakCatalog.Options.Count(o => o.Category == "Game") && AutomaticPolicy.Filter("", "Apps", selected).Count == 49 && AutomaticPolicy.Filter("", "Services", selected).Count == 8, "category filters expose the focused gaming controls and reviewed contention targets");
+        Check(AutomaticPolicy.Filter(null, "Game", selected).Count == TweakCatalog.Options.Count(o => o.Category == "Game") && AutomaticPolicy.Filter("", "Apps", selected).Count == 52 && AutomaticPolicy.Filter("", "Services", selected).Count == 8, "category filters expose the focused gaming controls and reviewed contention targets");
         Check(AutomaticPolicy.Filter("", "Selected", selected).Select(t => t.Id).SequenceEqual(new[] { "background-cpu" }), "Selected filtering reflects saved control choices without treating soft app targets as suspension selections");
         Check(AutomaticPolicy.Filter("no-such-tweak-195", "All", selected).Count == 0 && AutomaticPolicy.Filter("", "Unknown", selected).Count == 0, "unmatched searches and categories return an empty result set");
         Check(AutomaticPolicy.Filter(null, "All", selected).Count == TweakCatalog.Options.Count && new JavaScriptSerializer().Serialize(selected) == before, "searching the full catalog does not alter saved manual selections");
@@ -82,7 +82,7 @@ public static class Quality195Checks
             keepDialog = (Window)type.GetMethod("CreateKeepAppsDialog", Private).Invoke(controller, null);
             Render(keepDialog, Path.Combine(root, "quality195-keep-apps.png"), 800, 650);
             var keepChecks = Descendants((DependencyObject)keepDialog.Content).OfType<CheckBox>().ToList();
-            Check(keepChecks.Count == 49 && keepChecks.All(c => c.ActualHeight >= 28), "the app-exception dialog exposes every app family with a larger selection target");
+            Check(keepChecks.Count == 52 && keepChecks.All(c => c.ActualHeight >= 28), "the app-exception dialog exposes every app family with a larger selection target");
             var keepDone = Find<Button>((DependencyObject)keepDialog.Content, "keep-apps-done");
             Check(Fits(keepDone, (FrameworkElement)keepDialog.Content), "the app-exception Done action remains visible while its app list scrolls");
             Find<TextBox>((DependencyObject)keepDialog.Content, "keep-apps-search").Text = "AcroRd32";

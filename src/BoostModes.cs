@@ -24,7 +24,7 @@ namespace LawmurfTweaks
             "Discord", "Spotify", "ms-teams", "Zoom", "slack", "WhatsApp", "PhoneExperienceHost", "Telegram", "Signal"
         }, StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> BackgroundUtilities = new HashSet<string>(new[] {
-            "OneDrive", "Dropbox", "GoogleDriveFS", "nextcloud", "qbittorrent", "Creative Cloud", "Rainmeter", "Everything", "MEGAsync"
+            "OneDrive", "Dropbox", "GoogleDriveFS", "nextcloud", "qbittorrent", "Creative Cloud", "Rainmeter", "Everything", "MEGAsync", "iCloudDrive"
         }, StringComparer.OrdinalIgnoreCase);
         public static string Normalize(string id) { return All.Any(m => m.Id == id) ? id : Performance; }
         public static BoostModeDefinition Get(string id) { string selected = Normalize(id); return All.Single(m => m.Id == selected); }

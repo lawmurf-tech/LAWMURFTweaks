@@ -110,6 +110,9 @@ namespace LawmurfTweaks
             AddApp(list, "GitHubDesktop", "GitHub Desktop", "Repository viewing, refreshes and desktop UI pause. Separately named Git operations may continue.");
             AddApp(list, "Everything", "Everything search", "The current-session search app and its indexing pause. Separate service/session processes are excluded; search resumes after restore.");
             AddApp(list, "MEGAsync", "MEGA Desktop", "Cloud syncing, uploads and downloads pause. Leave excluded if your game uses synced files.");
+            AddApp(list, "Widgets", "Windows Widgets", "The Widgets board and its background news, weather and feed refreshes pause until restore.", "WidgetService");
+            AddApp(list, "wallpaper32", "Wallpaper Engine", "Animated wallpapers stop rendering until restore, freeing the GPU, CPU and memory they use. Your desktop shows the last frame meanwhile.", "wallpaper64");
+            AddApp(list, "iCloudDrive", "iCloud", "iCloud Drive and Photos syncing pause; uploads and downloads wait until restore. Leave unchecked if your game uses iCloud files.", "iCloudServices", "iCloudPhotos");
             foreach (var service in ServiceTargets.All)
             {
                 string name = service.Key;
