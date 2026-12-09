@@ -586,7 +586,7 @@ namespace LawmurfTweaks
                 catch (Exception error)
                 {
                     SetRecovery(change, RecoveryState.RetryAvailable, error.Message, savedAction ? RecoveryReason.Unknown : RecoveryRow.Failure(error));
-                    report.Add("Restore pending for " + change.Key + ": " + error.Message);
+                    report.Add("Restore pending for " + ReportLabel(change.Key, change.Argument) + ": " + error.Message);
                 }
                 finally { if (progress != null) progress(id, true); }
             }

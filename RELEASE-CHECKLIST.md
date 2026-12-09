@@ -4,7 +4,7 @@ Status: **draft candidate on branch `claude/2.2.0-known-issues`; partly live-tes
 
 ## Automated
 
-- [x] `release.ps1`: **1,608 app checks and 101 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
+- [x] `release.ps1`: **1,609 app checks and 101 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
 - [ ] **Windows build and checks** passes on the pull request.
 
 ## Live checks (Windows 11 test PC)
@@ -24,8 +24,10 @@ New in 2.2.0:
 - [x] **Restart as Administrator** relaunches elevated (UAC approved by the owner, 2026-12-09).
 - [ ] Declining the prompt continues with standard access.
 - [x] As Administrator in Performance: `WSearch` stopped during the game and running again when it closed; `DiagTrack`, already disabled, was left alone (Among Us, 2026-12-09).
-- [ ] As Administrator in Ultimate (needs the mode set to Ultimate in the elevated window; automation can't click an elevated window): `wuauserv`, `DoSvc` and `BITS` are stopped during the game and running again afterwards. Record what happens if Windows refuses to stop `DoSvc`.
-- [ ] An updater that is installed but not running (e.g. `edgeupdate`) changes nothing; one that isn't installed is reported as not installed.
+- [x] As Administrator in Ultimate (Among Us, 2026-12-09): `BITS` stopped during the game and running again afterwards. `wuauserv`, `DoSvc`, `DiagTrack` and the Edge, Google and Mozilla updaters weren't running and were left alone. Adobe was reported as not installed.
+- [x] **Found and fixed:** Windows Search took longer than 4 s to stop and to start. The boost reported an error, and the restore stayed pending with Search already running again. Now a stop or start that Windows has accepted counts as done (`fb33be6` follow-up). Re-test on the next build: a Search record shouldn't be left pending.
+- [ ] Stopping `wuauserv` and `DoSvc` while they're running (they were idle in this test). Record what happens if Windows refuses to stop `DoSvc`.
+- [x] An updater that is installed but not running changes nothing (Edge, Google, Mozilla); one that isn't installed is reported as not installed (Adobe) (2026-12-09).
 - [x] Wallpaper Engine is paused (28 of 28 threads) and resumed (2026-12-09).
 - [ ] Widgets and iCloud are paused and resumed (not running on the test PC).
 - [ ] On a PC with two GPUs: the GPU choice appears in Games, shows in Settings > System > Display > Graphics, and is put back on untick, game removal and uninstall.

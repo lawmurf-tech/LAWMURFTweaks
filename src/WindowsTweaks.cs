@@ -162,7 +162,10 @@ namespace LawmurfTweaks
                         if (service.Status != ServiceControllerStatus.Running || !service.CanStop || HasActiveDependants(service)) { c.NoChange = true; return; }
                         requested = StopOnlyThisService(c.Argument);
                         if (!requested) { c.NoChange = true; return; }
-                        service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(4));
+                        // Windows accepted the stop. A slow service (Windows Search can take longer) is still
+                        // paused for this game, and restore starts it again whatever state it reached.
+                        try { service.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(4)); }
+                        catch (System.ServiceProcess.TimeoutException) { }
                     }
                 }
                 finally { if (!requested) c.NoChange = true; }
@@ -286,7 +289,10 @@ namespace LawmurfTweaks
             if (status == ServiceControllerStatus.Running) { c.WasAlreadyOriginal = true; return null; }
             if (status == ServiceControllerStatus.Stopped)
             {
-                service.Start(); service.WaitForStatus(ServiceControllerStatus.Running, wait);
+                service.Start();
+                // Windows accepted the start; a slow service that is still starting is on its way back.
+                try { service.WaitForStatus(ServiceControllerStatus.Running, wait); }
+                catch (System.ServiceProcess.TimeoutException) { if (service.Status != ServiceControllerStatus.StartPending) throw; }
                 return null;
             }
             // Still starting, pausing or paused: 2.0.0 left these alone, but they are not a user's

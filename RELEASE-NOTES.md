@@ -22,11 +22,12 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 - The installer and portable ZIP now include the MIT `LICENSE`.
 - If the uninstaller's temporary folder is locked, it retries for about 20 seconds. A folder left behind by an earlier uninstall is removed the next time setup runs, if it holds only the uninstall helper.
 - **Switch to Balanced:** if the app can't confirm it made the leftover "LAWMURF gaming session" plan, it now names the plan and asks whether to delete it, instead of leaving it for you to find in Power Options. The app also records the plan's ID before creating it, so this should no longer happen with new boosts.
+- A slow service, such as Windows Search, is no longer reported as failed when it takes more than 4 seconds to stop, and its restore is no longer left pending while it's starting again. Found in live testing.
 - Activity names the service in every line about it (paused, restored or skipped), for example "Windows Search indexing (WSearch): restore checked", instead of "service".
 
 ## Testing
 
-Automated: 1,608 app checks and 101 installer checks passed, and the release packages passed final verification.
+Automated: 1,609 app checks and 101 installer checks passed, and the release packages passed final verification.
 
 Live, on one Windows 11 PC without Administrator (2026-12-09):
 
@@ -35,9 +36,10 @@ Live, on one Windows 11 PC without Administrator (2026-12-09):
 - A Performance boost with a real game paused and resumed Firefox and Wallpaper Engine.
 - Ending the app mid-boost: the helper restored everything.
 - After **Restart as Administrator**, a Performance boost stopped Windows Search indexing during the game and started it again afterwards.
+- An Ultimate boost as Administrator stopped BITS and started it again afterwards. It left the services that weren't running alone and reported Adobe's updater as not installed.
 - The GPU option stayed hidden on this single-GPU PC.
 
-**Not tested live yet:** the Ultimate services as Administrator (Windows Update, Delivery Optimization, BITS and the updaters), the GPU preference on a two-GPU PC, uninstall, and a benchmark. They're listed in `RELEASE-CHECKLIST.md`.
+**Not tested live yet:** stopping Windows Update and Delivery Optimization while they're running, the GPU preference on a two-GPU PC, uninstall, and a benchmark. They're listed in `RELEASE-CHECKLIST.md`.
 
 ## Known issues
 

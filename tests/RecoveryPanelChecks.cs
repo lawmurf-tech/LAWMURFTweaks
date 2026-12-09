@@ -811,6 +811,9 @@ internal static class RecoveryPanelChecks
         var restart = new TweakChange { Key = "service", Argument = "fixture-service" };
         check(WindowsTweaks.RestoreService(stopped, restart) == null && stopped.Starts == 1 && !restart.WasAlreadyOriginal,
             "a stopped service is started again");
+        var slow = new FakeService(System.ServiceProcess.ServiceControllerStatus.Stopped, null);
+        check(WindowsTweaks.RestoreService(slow, new TweakChange { Key = "service", Argument = "fixture-service" }) == null && slow.Starts == 1 && slow.Status == System.ServiceProcess.ServiceControllerStatus.StartPending,
+            "a stopped service that is still starting after our start request counts as restored");
     }
 
     private static void FinishedWordingMatchesOutcome(Action<bool, string> check)
