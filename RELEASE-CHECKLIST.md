@@ -1,6 +1,6 @@
 # Release checklist — 2.2.0
 
-Status: **draft candidate on branch `claude/2.2.0-known-issues`, not live-tested**. Pushing and publishing are the project owner's decisions.
+Status: **draft candidate on branch `claude/2.2.0-known-issues`; partly live-tested on 2026-12-09** (one Windows 11 PC, one NVIDIA GPU, app not elevated, Among Us as the test game). Pushing and publishing are the project owner's decisions.
 
 ## Automated
 
@@ -11,20 +11,25 @@ Status: **draft candidate on branch `claude/2.2.0-known-issues`, not live-tested
 
 Carried over from 2.1.x:
 
-- [ ] A real game boost restores itself when the game closes, with the expected Recovery rows.
+- [x] A real game boost restores itself when the game closes: Among Us in Performance; Firefox and Wallpaper Engine paused, all resumed and the journal cleared when the game closed (2026-12-09).
 - [ ] PID reuse during a restore; the automatic restore retry; Stop tracking.
 - [ ] **Switch to Balanced**, including the new "Delete leftover power plan?" confirmation.
-- [ ] The helper restores a boost after the app is ended abruptly.
+- [x] The helper restores a boost after the app is ended abruptly: app process killed mid-boost; the helper resumed all 452 paused Firefox threads and cleared the journal within a second (2026-12-09).
 - [ ] Optional: Narrator reads the Recovery button and rows, and the new Administrator banner.
 
 New in 2.2.0:
 
-- [ ] Without Administrator, the Booster page names the service controls; **Restart as Administrator** relaunches elevated; declining the prompt continues with standard access.
+- [x] Without Administrator, the Booster page names the service controls: 2 in Open and Performance, 9 in Ultimate (with Windows Update and the four updaters) (2026-12-09).
+- [x] Activity names skipped services, e.g. "Windows Search indexing (WSearch): skipped without changes" (2026-12-09).
+- [ ] **Restart as Administrator** relaunches elevated; declining the prompt continues with standard access.
 - [ ] As Administrator in Ultimate: `wuauserv`, `DoSvc` and `BITS` are stopped during the game and running again afterwards. Record what happens if Windows refuses to stop `DoSvc`.
 - [ ] An updater that is installed but not running (e.g. `edgeupdate`) changes nothing; one that isn't installed is reported as not installed.
-- [ ] Widgets, Wallpaper Engine and iCloud are paused and resumed.
-- [ ] On a PC with two GPUs: the GPU choice appears in Games, shows in Settings > System > Display > Graphics, and is put back on untick, game removal and uninstall. On a single-GPU PC it's hidden.
-- [ ] Upgrade from 2.1.1 keeps settings and tracked games and adds `LICENSE`.
+- [x] Wallpaper Engine is paused (28 of 28 threads) and resumed (2026-12-09).
+- [ ] Widgets and iCloud are paused and resumed (not running on the test PC).
+- [ ] On a PC with two GPUs: the GPU choice appears in Games, shows in Settings > System > Display > Graphics, and is put back on untick, game removal and uninstall.
+- [x] On a single-GPU PC it's hidden (RTX 4070 only, 2026-12-09).
+- [x] Upgrade from 2.1.1 keeps settings and tracked games and adds `LICENSE`: 40 tracked games kept, receipt lists 10 files including `LICENSE` (2026-12-09).
+- [x] Setup removes leftover `LawmurfTweaks-Uninstall-*` folders from earlier uninstalls: all 10 on the test PC were removed by the upgrade (2026-12-09).
 - [ ] Uninstall leaves no `LawmurfTweaks-Uninstall-*` folder in `%TEMP%`, including when the folder is briefly locked.
 - [ ] FFXIV benchmark: Off, Performance and Ultimate through the app's recorder, compared with 2.1.1. Report the result; promise no gain.
 - [ ] Optional: Windows 10 install, boost and restore smoke test.

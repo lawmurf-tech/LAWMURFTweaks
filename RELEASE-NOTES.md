@@ -26,7 +26,17 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 
 ## Testing
 
-Automated: 1,607 app checks and 101 installer checks passed, and the release packages passed final verification. Native changes are tested with fakes; the new services, updaters and GPU preference haven't been tested live yet. Live results will be added here before release.
+Automated: 1,607 app checks and 101 installer checks passed, and the release packages passed final verification.
+
+Live, on one Windows 11 PC without Administrator (2026-12-09):
+
+- The upgrade from 2.1.1 kept 40 tracked games, added `LICENSE` and removed 10 leftover uninstall folders.
+- The Administrator reminder listed the right controls in each mode, and Activity named the skipped services.
+- A Performance boost with a real game paused and resumed Firefox and Wallpaper Engine.
+- Ending the app mid-boost: the helper restored everything.
+- The GPU option stayed hidden on this single-GPU PC.
+
+**Not tested live yet:** stopping services as Administrator (including the new ones and the updaters), the GPU preference on a two-GPU PC, uninstall, and a benchmark. They're listed in `RELEASE-CHECKLIST.md`.
 
 ## Known issues
 
