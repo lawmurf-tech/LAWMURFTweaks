@@ -164,7 +164,12 @@ namespace LawmurfTweaks
             ApplyGameScheduling(targets, prefs.PrioritiseGame, prefs.PreventEfficiencyThrottling, report);
             IncludeGamingPolicies(gameIds, prefs, report);
             if (prefs.PauseUpdates) TryTweak("service", 0, "wuauserv", report);
-            foreach (string service in prefs.Services.Distinct(StringComparer.OrdinalIgnoreCase)) TryTweak("service", 0, service, report);
+            foreach (string selected in prefs.Services.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var names = ResolveService(selected);
+                if (names.Count == 0) { report.Add(ReportLabel("service", selected) + ": not installed; nothing to pause."); continue; }
+                foreach (string service in names) TryTweak("service", 0, service, report);
+            }
             IncludeBackgroundApps(prefs, gameIds, report, true);
             LastRamOptimization.Complete();
             if (LastRamOptimization.Requested) report.Add(LastRamOptimization.Message);
@@ -335,6 +340,9 @@ namespace LawmurfTweaks
                 }
             }
         }
+        // Updater groups expand to the vendor services installed on this PC. Fake platforms in tests receive the selected key unchanged.
+        private IList<string> ResolveService(string selected)
+        { return tweaks is WindowsTweaks ? ServiceTargets.Resolve(selected) : new List<string> { selected }; }
         private ITweakPlatform PlatformFor(string key) { return BackgroundResourceTweaks.IsKey(key) ? resourceTweaks : tweaks; }
         public void SetGameForeground(bool foreground)
         {
@@ -351,6 +359,8 @@ namespace LawmurfTweaks
         internal static string ReportLabel(string key, string argument)
         {
             if (key != "service" || String.IsNullOrEmpty(argument)) return key;
+            var group = ServiceTargets.Find(argument);
+            if (group != null && group.IsGroup) return group.DisplayName;
             return RecoveryRow.NameFor(key, argument) + " (" + argument + ")";
         }
         private TweakChange TryTweak(string key, int pid, string argument, List<string> report, long expectedStartTicks = 0)

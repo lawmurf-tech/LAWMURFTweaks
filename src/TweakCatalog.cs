@@ -110,21 +110,14 @@ namespace LawmurfTweaks
             AddApp(list, "GitHubDesktop", "GitHub Desktop", "Repository viewing, refreshes and desktop UI pause. Separately named Git operations may continue.");
             AddApp(list, "Everything", "Everything search", "The current-session search app and its indexing pause. Separate service/session processes are excluded; search resumes after restore.");
             AddApp(list, "MEGAsync", "MEGA Desktop", "Cloud syncing, uploads and downloads pause. Leave excluded if your game uses synced files.");
-            var impacts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
-                { "WSearch", "File and email indexing pause; searches may be slower or incomplete." },
-                { "PcaSvc", "Compatibility monitoring and warnings pause. Leave unchecked for older games that need compatibility assistance." },
-                { "DiagTrack", "Connected User Experiences background collection pauses." },
-                { "Spooler", "Printing is unavailable until restore. Leave unchecked if printing." },
-                { "MapsBroker", "Downloaded offline maps are unavailable until restore." },
-                { "Fax", "Fax sending and receiving are unavailable until restore." }
-            };
-            foreach (var service in WindowsTweaks.AllowedServices.Where(service => service.Key == "WSearch" || service.Key == "DiagTrack"))
+            foreach (var service in ServiceTargets.All)
             {
                 string name = service.Key;
-                list.Add(new TweakDefinition { Id = "service-" + name, Title = "Pause " + service.Value, Category = "Services", ServiceName = name,
-                    Description = impacts[name] + " Reduces competing background work only while this service is active; no benefit is assumed for an idle service. Administrator required; only stops if installed, running and unused by dependent services.",
-                    PerformanceReason = name == "WSearch" ? "Pause active file/email indexing that can compete with game CPU and storage reads; idle indexing has little effect." : "Pause active diagnostic collection that can compete for CPU and storage bandwidth; idle collection has little effect.",
-                    SourceUrl = "https://learn.microsoft.com/en-us/windows/iot/iot-enterprise/optimize/services",
+                string scope = service.IsGroup
+                    ? " Reduces competing background work only while the updater is active. Administrator required; only stops a running updater whose program is in its vendor's Program Files folder. If its own schedule starts it again mid-game, that is reported and left alone."
+                    : " Reduces competing background work only while this service is active; no benefit is assumed for an idle service. Administrator required; only stops if installed, running and unused by dependent services.";
+                list.Add(new TweakDefinition { Id = "service-" + name, Title = service.Title, Category = "Services", ServiceName = name,
+                    Description = service.Impact + scope, PerformanceReason = service.Reason, SourceUrl = service.SourceUrl,
                     GetValue = p => p.Services.Contains(name, StringComparer.OrdinalIgnoreCase),
                     SetValue = (p, value) => { p.Services.RemoveAll(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase)); if (value) p.Services.Add(name); } });
             }

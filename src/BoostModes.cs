@@ -16,8 +16,8 @@ namespace LawmurfTweaks
     {
         public const string Ultimate = "ultimate", Performance = "performance", Open = "open";
         public static readonly List<BoostModeDefinition> All = new List<BoostModeDefinition> {
-            new BoostModeDefinition(Ultimate, "Ultimate performance", "Reduce the widest reviewed set of background apps, including chat/music. Request game power, core, priority and QoS controls. Eligible apps that stay running receive lower CPU/memory priority and EcoQoS; foreground apps stay protected. At 80% RAM use, trim successfully paused apps once."),
-            new BoostModeDefinition(Performance, "Performance", "Reduce optional browser, work, search and sync activity. Request game priority and HighQoS for every title; keep communication, music and graphics tools available. Eligible apps that stay running receive lower CPU/memory priority and EcoQoS. At 80% RAM use, trim successfully paused apps once."),
+            new BoostModeDefinition(Ultimate, "Ultimate performance", "Reduce the widest reviewed set of background apps, including chat/music. Request game power, core, priority and QoS controls. Eligible apps that stay running receive lower CPU/memory priority and EcoQoS; foreground apps stay protected. At 80% RAM use, trim successfully paused apps once. With Administrator, also pause Windows Search, diagnostics, Windows Update, Delivery Optimization, BITS and app updaters until the game ends."),
+            new BoostModeDefinition(Performance, "Performance", "Reduce optional browser, work, search and sync activity. Request game priority and HighQoS for every title; keep communication, music and graphics tools available. Eligible apps that stay running receive lower CPU/memory priority and EcoQoS. At 80% RAM use, trim successfully paused apps once. With Administrator, also pause Windows Search indexing and diagnostics until the game ends."),
             new BoostModeDefinition(Open, "Open", "Keep visible apps running. Unfocused work/browser apps receive lower CPU/memory priority and EcoQoS, restored when focused. Pause selected sync, download and search utilities only when their family has no visible window. Communication and music stay available.")
         };
         private static readonly HashSet<string> UsefulApps = new HashSet<string>(new[] {
@@ -39,6 +39,15 @@ namespace LawmurfTweaks
             // Separate target lists allow soft controls to fall back when an app
             // cannot be paused. BoostService omits identities it actually paused.
             return PauseTargets(Normalize(id) == Open ? Performance : id);
+        }
+        // Windows services each mode pauses by default (Administrator required). Ultimate also pauses Windows Update.
+        public static IList<string> ServicesFor(string id)
+        {
+            id = Normalize(id);
+            if (id == Open) return new string[0];
+            var services = new List<string> { "WSearch", "DiagTrack" };
+            if (id == Ultimate) services.AddRange(new[] { "DoSvc", "BITS", "updater-edge", "updater-google", "updater-mozilla", "updater-adobe" });
+            return services;
         }
         public static GameProfileDecision Compose(GameProfileDecision decision, string id)
         {
@@ -62,6 +71,10 @@ namespace LawmurfTweaks
             if (id == Ultimate)
                 foreach (string control in new[] { "power", "cpu-core" })
                     TweakCatalog.Options.Single(t => t.Id == control).Write(decision.Options, true);
+            // Services follow the mode, not the game's tier: Open keeps the tier's choice.
+            foreach (string service in ServicesFor(id))
+                TweakCatalog.Options.Single(t => t.Id == "service-" + service).Write(decision.Options, true);
+            if (id == Ultimate) decision.Options.PauseUpdates = true;
             decision.EnabledIds = TweakCatalog.Options.Where(o => o.Read(decision.Options)).Select(o => o.Id).OrderBy(v => v, StringComparer.Ordinal).ToList();
             decision.Signature += "|mode=" + id + "|" + String.Join(",", decision.EnabledIds);
             decision.Name += " · " + mode.Name;

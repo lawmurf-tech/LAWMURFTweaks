@@ -37,7 +37,8 @@ namespace LawmurfTweaks
         { this.foregroundGame = foregroundGame; gamingPower = new GamingPowerTweaks(store: store); }
         public static readonly Dictionary<string, string> AllowedServices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "WSearch", "Windows Search indexing" }, { "PcaSvc", "Program Compatibility Assistant" }, { "DiagTrack", "Connected User Experiences" },
-            { "Spooler", "Print Spooler (printing unavailable)" }, { "MapsBroker", "Downloaded Maps Manager" }, { "Fax", "Fax service" }
+            { "Spooler", "Print Spooler (printing unavailable)" }, { "MapsBroker", "Downloaded Maps Manager" }, { "Fax", "Fax service" },
+            { "DoSvc", "Delivery Optimization" }, { "BITS", "Background Intelligent Transfer (BITS)" }
         };
         private static readonly object AvailabilityGate = new object();
         private static HashSet<string> installedServices;
@@ -104,7 +105,7 @@ namespace LawmurfTweaks
             }
             if (key == "service")
             {
-                if (!AllowedServices.ContainsKey(argument) && argument != "wuauserv") throw new InvalidOperationException("This service is outside the booster allowlist.");
+                if (!ServiceTargets.CanPause(argument)) throw new InvalidOperationException("This service is outside the booster allowlist.");
                 if (!IsAdministrator) throw new UnauthorizedAccessException("Administrator required for service controls.");
                 using (var service = new ServiceController(argument))
                 {
@@ -153,7 +154,7 @@ namespace LawmurfTweaks
                 bool requested = false;
                 try
                 {
-                    if (!AllowedServices.ContainsKey(c.Argument) && c.Argument != "wuauserv") throw new InvalidOperationException("Service is outside the booster allowlist.");
+                    if (!ServiceTargets.CanPause(c.Argument)) throw new InvalidOperationException("Service is outside the booster allowlist.");
                     if (c.Argument == "wuauserv" && UpdateBusy()) throw new InvalidOperationException("Windows servicing started; update service left running.");
                     using (var service = new ServiceController(c.Argument))
                     {
@@ -203,7 +204,7 @@ namespace LawmurfTweaks
             if (IsAccessibilityTweak(c.Key) || c.Key == "mouse-acceleration") return UpdateFocus(c, false);
             if (c.Key == "service")
             {
-                if (!AllowedServices.ContainsKey(c.Argument) && c.Argument != "wuauserv" && c.Argument != "SysMain") throw new InvalidOperationException("Service is outside the recovery allowlist.");
+                if (!ServiceTargets.CanRestore(c.Argument)) throw new InvalidOperationException("Service is outside the recovery allowlist.");
                 using (var service = new ServiceController(c.Argument))
                     return RestoreService(new WindowsServiceControl(service), c);
             }

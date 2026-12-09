@@ -44,7 +44,7 @@ public static class Quality195Checks
         TweakCatalog.Options.Single(t => t.Id == "background-cpu").Write(selected, true);
         string before = new JavaScriptSerializer().Serialize(selected);
         Check(AutomaticPolicy.Filter("  STUDIO64  ", "Apps", selected).Single().ProcessName == "studio64", "search matches executable names case-insensitively and trims surrounding spaces");
-        Check(AutomaticPolicy.Filter(null, "Game", selected).Count == TweakCatalog.Options.Count(o => o.Category == "Game") && AutomaticPolicy.Filter("", "Apps", selected).Count == 49 && AutomaticPolicy.Filter("", "Services", selected).Count == 2, "category filters expose the focused gaming controls and reviewed contention targets");
+        Check(AutomaticPolicy.Filter(null, "Game", selected).Count == TweakCatalog.Options.Count(o => o.Category == "Game") && AutomaticPolicy.Filter("", "Apps", selected).Count == 49 && AutomaticPolicy.Filter("", "Services", selected).Count == 8, "category filters expose the focused gaming controls and reviewed contention targets");
         Check(AutomaticPolicy.Filter("", "Selected", selected).Select(t => t.Id).SequenceEqual(new[] { "background-cpu" }), "Selected filtering reflects saved control choices without treating soft app targets as suspension selections");
         Check(AutomaticPolicy.Filter("no-such-tweak-195", "All", selected).Count == 0 && AutomaticPolicy.Filter("", "Unknown", selected).Count == 0, "unmatched searches and categories return an empty result set");
         Check(AutomaticPolicy.Filter(null, "All", selected).Count == TweakCatalog.Options.Count && new JavaScriptSerializer().Serialize(selected) == before, "searching the full catalog does not alter saved manual selections");
@@ -71,7 +71,7 @@ public static class Quality195Checks
             search.Text = "STUDIO64";
             Check(TweakIds(host).SequenceEqual(new[] { "app-studio64" }), "the production search field filters the actual selection grid by executable name");
             search.Text = ""; SelectTab(category, "Services");
-            Check(TweakIds(host).Count == 2 && TweakIds(host).All(id => id.StartsWith("service-", StringComparison.Ordinal)), "the production service tab contains only the reviewed running contention services");
+            Check(TweakIds(host).Count == 8 && TweakIds(host).All(id => id.StartsWith("service-", StringComparison.Ordinal)), "the production service tab contains only the reviewed running contention services");
             SelectTab(category, "Selected");
             Check(TweakIds(host).Count > 0, "the Selected tab previews saved automatic-mode controls before the game starts");
             SelectTab(category, "All"); search.Text = "background";

@@ -142,7 +142,7 @@ namespace LawmurfTweaks
             var windowsSetting = WindowsSettingsCatalog.Options.FirstOrDefault(setting => setting.Id == definition.Id);
             if (windowsSetting != null) { string state = WindowsSettingsTweaks.GetAvailability(windowsSetting); detail += "\n" + state; }
             if (!String.IsNullOrEmpty(definition.SourceUrl)) detail += "\nSource: " + definition.SourceUrl;
-            if (!String.IsNullOrEmpty(definition.ServiceName)) { string state = WindowsTweaks.GetServiceAvailability(definition.ServiceName); available = state == "Available"; if (!available) detail = state + "\n" + detail; }
+            if (!String.IsNullOrEmpty(definition.ServiceName)) { string state = ServiceTargets.Availability(definition.ServiceName); available = state == "Available"; if (!available) detail = state + "\n" + detail; }
             bool editable = CanEditMode && (automaticChoice || available);
             var check = new CheckBox { Content = title, IsChecked = definition.Read(EditablePreferences()), Tag = definition.Id, Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center,
                 IsEnabled = editable, IsHitTestVisible = editable, Focusable = editable, ToolTip = detail };

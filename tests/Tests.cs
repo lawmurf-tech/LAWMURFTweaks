@@ -46,6 +46,7 @@ internal static class Tests
             GamingProcessChecks.Run(Check, Store);
             GamingPowerChecks.Run(Check, Store);
             LiveRegressionChecks.Run(Check, Store);
+            ServiceTargetChecks.Run(Check, Store);
             Console.WriteLine("\n" + checks + " checks passed. Fixtures and rendered views: " + root); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -66,7 +67,7 @@ internal static class Tests
     private static void CatalogChecks()
     {
         Check(TweakCatalog.Options.Count > 49 && TweakCatalog.Options.Select(o => o.Id).Distinct().Count() == TweakCatalog.Options.Count, "the gaming catalogue has distinct controls alongside its reviewed background app targets");
-        Check(TweakCatalog.Options.Count(o => o.Category == "Apps") == 49 && TweakCatalog.Options.Where(o => o.Category == "Services").Select(o => o.ServiceName).OrderBy(n => n).SequenceEqual(new[] { "DiagTrack", "WSearch" }), "the gaming catalogue retains 49 competing app targets and only the reviewed indexing/diagnostic service targets");
+        Check(TweakCatalog.Options.Count(o => o.Category == "Apps") == 49 && TweakCatalog.Options.Where(o => o.Category == "Services").Select(o => o.ServiceName).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "BITS", "DiagTrack", "DoSvc", "WSearch", "updater-adobe", "updater-edge", "updater-google", "updater-mozilla" }), "the gaming catalogue retains 49 competing app targets and only the reviewed service targets");
         Check(TweakCatalog.Options.Where(o => o.Category == "Apps").Select(o => o.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 49, "app pause presets target 49 distinct canonical executable names");
         foreach (var option in TweakCatalog.Options)
         {
