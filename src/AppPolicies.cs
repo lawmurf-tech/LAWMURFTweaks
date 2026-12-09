@@ -7,12 +7,18 @@ namespace LawmurfTweaks
 {
     public sealed partial class AppWindow
     {
-        private string lastSessionImpact = "No active boost · selected controls are requests; applied results appear in Activity.";
+        private const string NoActiveBoostImpact = "No active boost · selected controls are requests; applied results appear in Activity.";
+        private string lastSessionImpact = NoActiveBoostImpact;
+        private bool lastSessionImpactActive;
         private string SessionImpact()
         {
-            if (busy || detecting || focusUpdating) return lastSessionImpact;
+            // While busy the journal isn't read, but a cached line must never contradict whether a boost is running.
+            if (busy || detecting || focusUpdating)
+                return boost.Active == lastSessionImpactActive ? lastSessionImpact
+                    : boost.Active ? "Boost active · applied results appear in Activity." : NoActiveBoostImpact;
             lastSessionImpact = sessions.ReadJournal(journal => {
-                if (journal == null) return "No active boost · selected controls are requests; applied results appear in Activity.";
+                lastSessionImpactActive = journal != null;
+                if (journal == null) return NoActiveBoostImpact;
                 var applied = journal.Tweaks.Where(t => t.ApplyCompleted && !t.NoChange).ToList();
                 int paused = applied.Where(t => t.Key == "suspend").Select(t => t.Pid + "@" + t.StartTicks).Distinct().Count();
                 int managed = applied.Where(t => BackgroundResourceTweaks.IsKey(t.Key)).Select(t => t.Pid + "@" + t.StartTicks).Distinct().Count();

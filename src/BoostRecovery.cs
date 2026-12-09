@@ -124,8 +124,9 @@ namespace LawmurfTweaks
             SetRecovery(change.Key, change.Argument, change.Pid, change.StartTicks, state, reason, code,
                 change.Original, change.ApplyCompleted && !change.NoChange ? change.Applied : null);
         }
-        private void SetPriorityRecovery(PriorityChange change, RecoveryState state, string reason = null, RecoveryReason? code = null)
-        { SetRecovery("game-priority", change.Name, change.Pid, change.StartTicks, state, reason, code, change.Original.ToString(), change.Applied.ToString()); }
+        // applied is false when the boost left the priority alone, so the row doesn't claim a value the boost never set.
+        private void SetPriorityRecovery(PriorityChange change, RecoveryState state, string reason = null, RecoveryReason? code = null, bool applied = true)
+        { SetRecovery("game-priority", change.Name, change.Pid, change.StartTicks, state, reason, code, change.Original.ToString(), applied ? change.Applied.ToString() : null); }
         private void SetPowerRecovery(RecoveryState state, string reason = null, RecoveryReason? code = null, string before = null)
         { SetRecovery("active-power-plan", null, 0, 0, state, reason, code, before ?? Journal.OriginalPowerScheme, Journal.AppliedPowerScheme); }
         private void SetRecovery(string key, string target, int pid, long startTicks, RecoveryState state, string reason,
@@ -133,8 +134,23 @@ namespace LawmurfTweaks
         {
             if (key == "power-session") target = null;
             recoveryItems[Tuple.Create(key, target, pid, startTicks)] = new RecoveryItem(key, target, pid, startTicks, state, reason,
-                code ?? RecoveryRow.DefaultReason(state), RecoveryRow.SafeValue(key, before),
-                RecoveryRow.SafeValue(key, applied), Journal != null && !Journal.HasRecoveryDetails);
+                code ?? RecoveryRow.DefaultReason(state), RecoveryValue(key, before),
+                RecoveryValue(key, applied), Journal != null && !Journal.HasRecoveryDetails);
+        }
+        // Copies of built-in plans (such as Ultimate Performance) get a new ID, so ask Windows for the plan's
+        // own name instead of showing "Custom plan". The name is read once, when the row is recorded.
+        private string RecoveryValue(string key, string value)
+        {
+            string label = RecoveryRow.SafeValue(key, value);
+            if (key != "active-power-plan" || label != "Custom plan") return label;
+            var names = system as IPowerSchemeNames;
+            if (names == null) return label;
+            try
+            {
+                string name = names.GetPowerSchemeName(value);
+                return String.IsNullOrWhiteSpace(name) ? label : name.Trim();
+            }
+            catch (Exception error) { store.Log("Recovery could not read a power plan name: " + error.Message); return label; }
         }
     }
 }

@@ -79,13 +79,17 @@ namespace LawmurfTweaks
                     : "This changed after the boost, so we kept the current setting.";
             if (Reason == RecoveryReason.TargetGone) return String.IsNullOrEmpty(Target)
                 ? "This setting isn't on this PC any more." : Target + " was closed, so there was nothing to change back.";
-            if (Reason == RecoveryReason.AccessDenied) return "Windows blocked this during the boost. Nothing needed changing back.";
+            if (Reason == RecoveryReason.AccessDenied) return KeyOf(Id) != "service" ? "Windows blocked this during the boost. Nothing needed changing back."
+                : !administrator ? "Skipped because the app wasn't open as Administrator. Nothing was changed."
+                : "Windows didn't let the app pause this service during the boost, so it was left running.";
             return "This didn't need to be changed back.";
         }
         public string HelpText(bool administrator)
         {
             if (State == RecoveryState.PendingRestore) return "Press Restore now to finish.";
             if (Untracked) return IsSetting() ? "You can change it yourself in Windows Settings." : null;
+            if (!administrator && State == RecoveryState.Skipped && Reason == RecoveryReason.AccessDenied && KeyOf(Id) == "service")
+                return "To include it, open the app as Administrator before your next boost.";
             if (State != RecoveryState.RetryAvailable) return null;
             if (Reason == RecoveryReason.AccessDenied) return !administrator ? "Fix: Open the app as Administrator, then Retry."
                 : IsSetting() ? "You can change it yourself in Windows Settings, then use Try again, or stop tracking it."
@@ -205,8 +209,9 @@ namespace LawmurfTweaks
             var date = start.Date == localNow.Date ? "today " : start.Date == localNow.Date.AddDays(-1) ? "yesterday " : start.ToString("dd MMM yyyy ");
             var end = Interrupted ? " – stopped suddenly" : !EndedUtc.HasValue ? "" : " – " + EndedUtc.Value.ToLocalTime().ToString("HH:mm");
             var mode = String.IsNullOrWhiteSpace(Mode) ? "Manual" : Mode + " mode";
-            var game = String.IsNullOrWhiteSpace(Game) ? "Manual" : Game;
-            return "Last boost: " + mode + " · " + game + " · " + date + start.ToString("HH:mm") + end + " · " + RecoveryCopy.Changes(Rows.Count) + " recorded";
+            // A manual boost without a game used to read "Manual · Manual"; leave the game out instead.
+            var game = String.IsNullOrWhiteSpace(Game) ? "" : Game + " · ";
+            return "Last boost: " + mode + " · " + game + date + start.ToString("HH:mm") + end + " · " + RecoveryCopy.Changes(Rows.Count) + " recorded";
         }
     }
 

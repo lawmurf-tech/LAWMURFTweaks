@@ -39,7 +39,7 @@ namespace LawmurfTweaks
             var modePicker = ModePicker(data.BoostMode, data.AutomaticGameProfiles && !busy, SetBoostMode);
             host.Children.Add(Columns(new[] { 1.0, 1.0 }, Row(automatic, Inset(modePicker, 10)), Row(action, Inset(restore, 8)))); host.Children.Add(Gap(9));
 
-            string gameName = activeGame == null ? "Waiting for a game" : activeGame.Name;
+            string gameName = CurrentGameLabel();
             string profileName = data.AutomaticGameProfiles ? sessions.RestorePending ? "Restore pending" : selection.IsSuppressed ? "Automatic boost paused" : profileDecision == null ? "Automatic selection" : profileDecision.Name : "Manual selection";
             string reason = data.AutomaticGameProfiles ? sessions.RestorePending ? "The previous profile still needs restoration. No replacement profile will start until recovery completes." : selection.IsSuppressed ? "This game is paused from automatic boosting. Press Boost detected game to resume." : profileDecision == null ? "Start a recognised game. The app will choose its profile and restore your settings when you finish." : profileDecision.Reason : "Your checked options will be used. Turn on automatic selection to let the game decide.";
             var reasonText = T(reason, 10, Muted); reasonText.MaxHeight = 29; reasonText.TextTrimming = TextTrimming.CharacterEllipsis; reasonText.ToolTip = reason;

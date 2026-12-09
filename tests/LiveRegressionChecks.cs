@@ -66,6 +66,9 @@ internal static class LiveRegressionChecks
             fake.Priority = priority; report = boost.Start(options, new[] { 42 }, () => { });
             check(fake.PriorityWrites == 0 && boost.Journal.Processes.Count == 0 && report.Any(line => line.Contains("priority skipped (already")),
                 "existing " + priority + " priority is kept and reported");
+            var kept = boost.RecoveryItems.Single(item => item.Key == "game-priority");
+            check(kept.State == RecoveryState.Skipped && kept.Before != null && kept.Applied == null,
+                "a skipped " + priority + " priority row records its value but no value the boost never set");
             boost.Restore();
         }
         fake.Priority = ProcessPriorityClass.Normal; boost.Start(options, new[] { 42 }, () => { });
@@ -78,6 +81,8 @@ internal static class LiveRegressionChecks
         fake.PlanName = "Ultimate Performance";
         boost.Start(options, new int[0], () => { });
         check(fake.PlanWrites == 0 && fake.Plan == Original, "the standalone power control keeps a copy of Ultimate Performance active");
+        check(boost.RecoverySnapshot().Rows.Single(row => RecoveryRow.KeyOf(row.Id) == "active-power-plan").Before == "Ultimate Performance",
+            "a copied Ultimate Performance plan is named in Recovery instead of Custom plan");
         boost.Restore();
         fake.PlanName = "My AC plan";
         boost.Start(options, new int[0], () => { });

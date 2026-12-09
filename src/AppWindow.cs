@@ -28,6 +28,7 @@ namespace LawmurfTweaks
         private readonly Dictionary<string, TextBlock> labels = new Dictionary<string, TextBlock>();
         private readonly List<TelemetryChart> charts = new List<TelemetryChart>();
         private readonly Dictionary<string, Button> nav = new Dictionary<string, Button>();
+        private bool closeLogged;
         private readonly DispatcherTimer timer;
         private readonly Stopwatch recoveryRetryClock = Stopwatch.StartNew();
         private readonly bool inspectionOnly, backgroundRequested, openWindow;
@@ -86,6 +87,8 @@ namespace LawmurfTweaks
             {
                 string item = name; var button = new Button { Content = name == "Recovery" ? (object)RecoveryNavigation() : (name == "Booster" ? "ϟ     " : "▣     ") + name, Style = (Style)Window.Resources["Nav"] };
                 button.Click += (s, e) => Navigate(item); nav[name] = button; navigation.Children.Add(button);
+                // Its content is a panel (label and badge), so it has no name of its own until one is set.
+                if (name == "Recovery") System.Windows.Automation.AutomationProperties.SetName(button, RecoveryNavigationName(0, false));
             }
             ((Button)Window.FindName("DataFolderButton")).Click += (s, e) => Open(store.DirectoryPath);
             WireDesktopButton("SettingsButton", ShowAppSettings);
@@ -105,7 +108,7 @@ namespace LawmurfTweaks
             if (!inspectionOnly) Window.Loaded += (s, e) => OnLoaded();
             latest = telemetry.Read(); history.Add(latest); Navigate("Booster");
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) }; timer.Tick += (s, e) => Tick();
-            if (!inspectionOnly) store.Log("Booster opened. Waiting for setup before monitoring starts.");
+            if (!inspectionOnly) store.Log(data.SetupCompleted && data.ModesConfigured ? "Booster opened." : "Booster opened. Waiting for setup before monitoring starts.");
             RefreshPower(); UpdateMetrics(); SetStatus(recoveryError != null || RecoveryAttention() > 0 ? RecoveryStatusLine() : recovered.Count > 0 ? String.Join(" ", recovered) : data.AutomaticGameProfiles ? "Automatic profiles on. Waiting for a recognised or tracked game." : "Manual mode. Choose your settings, then Boost now.");
             RefreshTray();
         }
@@ -602,11 +605,13 @@ namespace LawmurfTweaks
             }
             catch (Exception error) { store.Log("Startup game discovery unavailable: " + error.Message); }
         }
+        private string CurrentGameLabel()
+        { return activeGame != null ? activeGame.Name : boost.Active && !sessions.RestorePending ? "Boost active · no game detected" : "Waiting for a game"; }
         private void UpdateMetrics()
         {
             if (latest == null) return;
             Set("cpu", latest.Cpu.ToString("0") + "%"); Set("ram", (latest.UsedMemoryMb / 1024).ToString("0.0") + " / " + (latest.TotalMemoryMb / 1024).ToString("0.0") + " GB");
-            Set("currentGame", activeGame == null ? "Waiting for a game" : activeGame.Name);
+            Set("currentGame", CurrentGameLabel());
             Set("performanceStatus", performanceStatus);
             Set("sessionImpact", SessionImpact());
             Set("detected", selection.IsSuppressed ? "Automatic boost paused for this game. Press Boost to resume." : gamePids.Count == 0 ? "Recognises " + GameProfiles.SupportedGameCount + " game titles plus your imported games." : gamePids.Count + " game process(es) detected · checks every 4 seconds");
@@ -695,6 +700,9 @@ namespace LawmurfTweaks
             if (fpsCapture != null) { var capture = fpsCapture; fpsCapture = null; Task.Run(() => capture.Dispose()); }
             if (input != null) { input.Dispose(); input = null; }
             if (tray != null) { tray.Dispose(); tray = null; }
+            // Shutdown can reach here twice (a session end during Exit, or the retry after a failed close), so log once.
+            if (closeLogged) return;
+            closeLogged = true;
             store.Log(AppRuntime.CloseRecoveryMessage(boost.Active || store.Exists("boost-journal.json")));
         }
         public void HandleSessionEnding(object sender, SessionEndingCancelEventArgs e)

@@ -1,3 +1,39 @@
+# LAWMURF Tweaks 2.1.1
+
+Prepared on **8 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
+
+2.1.1 fixes Recovery page bugs listed as known issues in 2.1.0. It adds no new tweaks and doesn't change how changes are made or restored. Settings, tracked games and recovery records carry over from 2.1.0.
+
+## Fixed
+
+- **Sidebar badge.** If the recovery record can't be read, the Recovery badge now shows **!** instead of staying hidden while the page says Recovery needs attention.
+- **Screen readers.** The sidebar's Recovery button always has a name, including on the Recovery page, and says "needs attention" when the record can't be read. Rows no longer read out a hidden "Some details weren't recorded" message.
+- **Row wording.**
+  - A skipped priority row no longer shows a "Boost set" value the boost never applied (for example "Before: High · Boost set: Above normal" now reads "Before: High").
+  - A copied plan such as Ultimate Performance shows its name from Windows instead of "Custom plan". The name is read when the row is recorded, so rows saved by 2.1.0 still say "Custom plan".
+  - A service skipped because the app wasn't open as Administrator now says so, instead of "Windows blocked this during the boost".
+- **Log.** The "Booster closed" recovery message is written once at shutdown, not twice.
+- **Booster page during a manual boost.** The status line no longer says "No active boost" while a boost is running, and the game panel says "Boost active · no game detected" instead of "Waiting for a game".
+- **Recovery summary.** A manual boost without a game reads "Last boost: Manual · …" instead of "Manual · Manual".
+- **Activity log.** Startup logs "Booster opened." and only adds "Waiting for setup" when setup hasn't been completed.
+
+## Testing
+
+Automated checks cover each fix. 2.1.1 hasn't been tested live yet, and none of the fixes has been tried with a screen reader. Everything listed under 2.1.0's *Known limitations* below still applies.
+
+## Known issues
+
+- If the uninstaller's temporary folder is locked during cleanup, it can be left behind. The uninstall itself completes.
+- If the app didn't record the "LAWMURF gaming session" plan's ID, **Switch to Balanced** leaves that plan in Power Options. You can delete it there.
+- Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
+- The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
+
+## Checking your download
+
+Before running a file, check that its SHA-256 hash matches `SHA256SUMS.txt` from the release. In PowerShell, run `Get-FileHash "$HOME\Downloads\LawmurfTweaks-Setup-2.1.1.exe" -Algorithm SHA256`. The hashes will be listed here once the release files are built and tested.
+
+---
+
 # LAWMURF Tweaks 2.1.0
 
 Prepared on **7 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**; see *Checking your download* below. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
