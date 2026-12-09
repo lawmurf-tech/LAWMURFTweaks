@@ -11,6 +11,7 @@ New-Item -ItemType Directory -Force -Path $output | Out-Null
 Copy-Item -LiteralPath (Join-Path $projectRoot 'app.config') -Destination (Join-Path $output 'LawmurfTweaks.exe.config') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $output 'README.md') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'FEATURES-2.0.0.md') -Destination (Join-Path $output 'FEATURES-2.0.0.md') -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $output 'LICENSE') -Force
 $references = @('System.dll','System.Core.dll','System.Web.Extensions.dll','System.Xaml.dll','WPF\UIAutomationProvider.dll','WPF\UIAutomationTypes.dll','System.Management.dll','System.ServiceProcess.dll','System.Windows.Forms.dll','System.Drawing.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll')
 $arguments = @('/nologo','/optimize+','/target:winexe','/platform:x64','/utf8output',('/out:' + (Join-Path $output 'LawmurfTweaks.exe')),('/win32manifest:' + (Join-Path $projectRoot 'app.manifest')),('/win32icon:' + (Join-Path $projectRoot 'assets\Lawmurf.ico')),('/resource:' + (Join-Path $projectRoot 'assets\Lawmurf.ico') + ',Lawmurf.ico'),('/resource:' + (Join-Path $projectRoot 'src\Shell.xaml') + ',Shell.xaml'))
 foreach ($reference in $references) { $arguments += '/reference:' + (Join-Path $framework $reference) }

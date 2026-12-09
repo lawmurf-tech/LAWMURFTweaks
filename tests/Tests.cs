@@ -199,6 +199,8 @@ internal static class Tests
             Throws<InvalidOperationException>(() => windows.Prepare(key, 0, null), "non-Cortex tweak rejected: " + key);
         Throws<InvalidOperationException>(() => windows.Prepare("service", 0, "WinDefend"), "security service cannot enter the booster service list");
         Check(!WindowsTweaks.AllowedServices.ContainsKey("Audiosrv") && !WindowsTweaks.AllowedServices.ContainsKey("vgc") && !WindowsTweaks.AllowedServices.ContainsKey("Dhcp"), "audio, anti-cheat and network services are excluded");
+        Check(BoostService.ReportLabel("service", "WSearch") == "Windows Search indexing (WSearch)" && BoostService.ReportLabel("service", "wuauserv") == "Pause automatic updates (wuauserv)"
+            && BoostService.ReportLabel("power-session", "x") == "power-session", "Activity skip lines name the service they are about");
         var properties = typeof(Preferences).GetProperties().Select(p => p.Name).ToList();
         Check(properties.Contains("PreventEfficiencyThrottling") && properties.Contains("GamingPowerTweaks") && !properties.Contains("DisableSecurity") && !properties.Contains("RealtimePriority"), "preferences expose reviewed gaming QoS and power controls without security-disable or realtime-priority switches");
     }

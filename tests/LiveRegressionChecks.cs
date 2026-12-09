@@ -295,11 +295,26 @@ internal static class LiveRegressionChecks
 
         File.WriteAllText(sameName.FilePath(Journal), prefix.Replace(Later, "34567890-1234-4567-8901-234567890123"));
         fake = new FakeSystem { Plan = Later, LaterName = GamingPowerTweaks.SessionPlanName };
-        message = new BoostService(sameName, fake, sessionPowerPlatform: fake).SetAsideDamagedJournal(SessionPlanChoice.SwitchToBalanced);
+        var sameNameBoost = new BoostService(sameName, fake, sessionPowerPlatform: fake);
+        message = sameNameBoost.SetAsideDamagedJournal(SessionPlanChoice.SwitchToBalanced);
         check(fake.Plan == WindowsSystem.BalancedScheme && fake.PlanDeletes == 0
             && fake.LaterName == GamingPowerTweaks.SessionPlanName && !sameName.Exists(Journal)
-            && message.Contains("its origin could not be verified"),
+            && message.Contains("its origin could not be verified") && message.Contains(Later),
             "switching to Balanced preserves a user-created plan with the same display name when the recorded GUID differs");
+        check(sameNameBoost.UnverifiedSessionPlan == new Guid(Later), "the kept plan is offered for a separate, confirmed deletion");
+        fake.LaterName = "My plan";
+        bool renamedRefused = false;
+        try { sameNameBoost.DeleteUnverifiedSessionPlan(new Guid(Later)); } catch (InvalidOperationException) { renamedRefused = true; }
+        check(renamedRefused && fake.PlanDeletes == 0, "a confirmed deletion still keeps a plan the user renamed meanwhile");
+        fake.LaterName = GamingPowerTweaks.SessionPlanName; fake.Plan = Later;
+        bool activeRefused = false;
+        try { sameNameBoost.DeleteUnverifiedSessionPlan(new Guid(Later)); } catch (InvalidOperationException) { activeRefused = true; }
+        check(activeRefused && fake.PlanDeletes == 0, "a confirmed deletion never removes the active plan");
+        fake.Plan = WindowsSystem.BalancedScheme;
+        message = sameNameBoost.DeleteUnverifiedSessionPlan(new Guid(Later));
+        check(fake.PlanDeletes == 1 && fake.LaterName == null && sameNameBoost.UnverifiedSessionPlan == null && message.StartsWith("Deleted the power plan"),
+            "after the user confirms, the leftover same-name plan is deleted");
+        check(sameNameBoost.DeleteUnverifiedSessionPlan(new Guid(Later)) == "The power plan was already removed." && fake.PlanDeletes == 1, "deleting an already removed plan changes nothing");
         Console.WriteLine("PASSED power-plan ownership fixtures: removed the recorded 2g plan and preserved the user plan with the same name.");
     }
 

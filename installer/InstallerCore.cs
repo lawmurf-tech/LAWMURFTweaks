@@ -44,9 +44,11 @@ namespace Lawmurf.Setup
         public const string ReceiptFile = "install-receipt.json";
         public const string MarkerFile = "installed.json";
         public const string MaintenanceMutex = @"Local\LawmurfTweaks.SetupMaintenance";
-        public static readonly string[] PayloadNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", "FEATURES-2.0.0.md", "PresentMon.exe", "PresentMon-LICENSE.txt", "THIRD-PARTY-NOTICES.txt" };
+        public static readonly string[] PayloadNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", "FEATURES-2.0.0.md", "PresentMon.exe", "PresentMon-LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "LICENSE" };
         public static readonly string[] LegacyReceiptNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", UninstallerFile, MarkerFile };
         public static readonly string[] PreviousReceiptNames = { AppFile, "LawmurfTweaks.exe.config", "README.md", "PresentMon.exe", "PresentMon-LICENSE.txt", "THIRD-PARTY-NOTICES.txt", UninstallerFile, MarkerFile };
+        // Receipts written by 2.0.0 to 2.1.1, before LICENSE was bundled.
+        public static readonly string[] Receipt200Names = { AppFile, "LawmurfTweaks.exe.config", "README.md", "FEATURES-2.0.0.md", "PresentMon.exe", "PresentMon-LICENSE.txt", "THIRD-PARTY-NOTICES.txt", UninstallerFile, MarkerFile };
         public static readonly string[] OwnedNames = PayloadNames.Concat(new[] { UninstallerFile, ReceiptFile, MarkerFile }).ToArray();
         public static string InstalledDirectory { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "LawmurfTweaks"); } }
         public static string UserDataDirectory { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LawmurfTweaks", "Data"); } }
@@ -172,7 +174,10 @@ if ($null -ne $worker) {
 }
 $helper = $env:LAWMURF_INSTALLER_WORKER
 $folder = [IO.Path]::GetDirectoryName($helper)
-for ($attempt = 0; $attempt -lt 6; $attempt++) {
+# A just-closed worker can stay locked briefly (for example while antivirus scans it),
+# so retry for about 20 seconds with backoff before giving up.
+$delay = 250
+for ($attempt = 0; $attempt -lt 12; $attempt++) {
     try {
         for ($path = $helper; $path; $path = [IO.Path]::GetDirectoryName($path)) {
             if (([IO.File]::Exists($path) -or [IO.Directory]::Exists($path)) -and
@@ -183,7 +188,10 @@ for ($attempt = 0; $attempt -lt 6; $attempt++) {
             [IO.Directory]::Delete($folder, $false)
         }
         exit 0
-    } catch [IO.IOException] { Start-Sleep -Milliseconds 250 }
+    } catch [IO.IOException], [UnauthorizedAccessException] {
+        Start-Sleep -Milliseconds $delay
+        $delay = [Math]::Min($delay * 2, 2000)
+    }
 }
 exit 1";
             var info = new ProcessStartInfo(powershell, "-NoLogo -NoProfile -NonInteractive -EncodedCommand "
@@ -201,13 +209,48 @@ exit 1";
             {
                 using (var worker = Process.GetCurrentProcess())
                     return Process.Start(AfterExit(helper, Path.GetTempPath(), worker.Id, worker.StartTime.ToUniversalTime().Ticks));
-            }, message =>
+            }, message => AppendLog(InstallIdentity.UserDataDirectory, message));
+        }
+
+        // Logs to the kept data folder, never into the temporary folder: a log there would stop the folder being removed.
+        internal static void AppendLog(string dataDirectory, string message)
+        {
+            if (!Directory.Exists(dataDirectory)) return;
+            string log = Path.Combine(dataDirectory, "uninstall-cleanup.log");
+            InstallSafety.NoReparse(log);
+            File.AppendAllText(log, DateTime.UtcNow.ToString("u") + " " + message + Environment.NewLine);
+        }
+
+        // Removes uninstall helper folders an earlier uninstall could not delete. A folder is removed only when its name is
+        // exactly the helper pattern, it is old enough not to belong to an uninstall that is starting now, nothing in it is a
+        // link or junction, and it holds only the helper (and the cleanup.log that 2.1.x wrote there). Returns the number removed.
+        internal static int SweepStale(string tempRoot, TimeSpan minimumAge)
+        {
+            int removed = 0;
+            string root;
+            try { root = InstallSafety.Full(tempRoot); InstallSafety.NoReparse(root); }
+            catch (Exception) { return 0; }
+            IEnumerable<string> folders;
+            try { folders = Directory.EnumerateDirectories(root, Prefix + "*").ToList(); }
+            catch (Exception) { return 0; }
+            foreach (string folder in folders)
             {
-                // The worker folder is already available and remains when cleanup cannot start.
-                string log = Path.Combine(Path.GetDirectoryName(helper), "cleanup.log");
-                InstallSafety.NoReparse(log);
-                File.AppendAllText(log, DateTime.UtcNow.ToString("u") + " " + message + Environment.NewLine);
-            });
+                try
+                {
+                    string name = Path.GetFileName(folder); Guid id;
+                    if (!name.StartsWith(Prefix, StringComparison.Ordinal) || name.Length != Prefix.Length + 32 || !Guid.TryParseExact(name.Substring(Prefix.Length), "N", out id)) continue;
+                    if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
+                    if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) < minimumAge) continue;
+                    var entries = Directory.GetFileSystemEntries(folder);
+                    if (entries.Any(entry => Directory.Exists(entry) || (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)) continue;
+                    if (!entries.All(entry => Path.GetFileName(entry) == InstallIdentity.UninstallerFile || Path.GetFileName(entry) == "cleanup.log")) continue;
+                    foreach (string entry in entries) File.Delete(entry);
+                    Directory.Delete(folder, false); removed++;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return removed;
         }
 
         internal static void TryStart(Func<Process> launch, Action<string> log)
@@ -251,6 +294,7 @@ exit 1";
             var receipt = new JavaScriptSerializer().Deserialize<InstallReceipt>(File.ReadAllText(file, Encoding.UTF8));
             if (receipt == null || receipt.ProductId != InstallIdentity.ProductId || !String.Equals(InstallSafety.Full(receipt.Directory), root, StringComparison.OrdinalIgnoreCase) || receipt.Files == null
                 || (!receipt.Files.Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(InstallIdentity.OwnedNames.Where(n => n != InstallIdentity.ReceiptFile).OrderBy(n => n, StringComparer.Ordinal))
+                && !receipt.Files.Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(InstallIdentity.Receipt200Names.OrderBy(n => n, StringComparer.Ordinal))
                 && !receipt.Files.Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(InstallIdentity.PreviousReceiptNames.OrderBy(n => n, StringComparer.Ordinal))
                 && !receipt.Files.Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(InstallIdentity.LegacyReceiptNames.OrderBy(n => n, StringComparer.Ordinal))))
                 throw new InvalidDataException("The installation receipt is invalid. No files were changed.");

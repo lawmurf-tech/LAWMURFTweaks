@@ -14,8 +14,8 @@ foreach ($item in $manifest.Artifacts) {
 }
 $portable = [IO.Compression.ZipFile]::OpenRead((Join-Path $dist ('LawmurfTweaks-v' + $version + '-booster-win-x64.zip')))
 try {
-    $names = @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md','FEATURES-2.0.0.md','PresentMon.exe','PresentMon-LICENSE.txt','THIRD-PARTY-NOTICES.txt')
-    if ($portable.Entries.Count -ne $names.Count) { throw 'Portable ZIP must contain exactly the application and included recording dependencies.' }
+    $names = @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md','FEATURES-2.0.0.md','PresentMon.exe','PresentMon-LICENSE.txt','THIRD-PARTY-NOTICES.txt','LICENSE')
+    if ($portable.Entries.Count -ne $names.Count) { throw 'Portable ZIP must contain exactly the application, licence and included recording dependencies.' }
     foreach ($entry in $portable.Entries) {
         if ($names -notcontains $entry.FullName) { throw 'Unexpected portable ZIP entry.' }
         $stream = $entry.Open(); $sha = [Security.Cryptography.SHA256]::Create()
@@ -47,7 +47,7 @@ Copy-Item -LiteralPath (Join-Path $dist ('LawmurfTweaks-Setup-' + $version + '.e
 $extracted = Join-Path $probe 'payload'
 $process = Start-Process -FilePath $setup -ArgumentList ('--extract-payload "' + $extracted + '"') -WindowStyle Hidden -Wait -PassThru
 if ($process.ExitCode -ne 0) { throw 'Standalone installer payload verification failed.' }
-foreach ($name in @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md','FEATURES-2.0.0.md','PresentMon.exe','PresentMon-LICENSE.txt','THIRD-PARTY-NOTICES.txt')) {
+foreach ($name in @('LawmurfTweaks.exe','LawmurfTweaks.exe.config','README.md','FEATURES-2.0.0.md','PresentMon.exe','PresentMon-LICENSE.txt','THIRD-PARTY-NOTICES.txt','LICENSE')) {
     if ((Get-FileHash -LiteralPath (Join-Path $dist $name) -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $extracted $name) -Algorithm SHA256).Hash) { throw ('Installer payload differs from the tested build: ' + $name) }
 }
 Write-Output 'Verified final hashes, versions, portable ZIP, private-data exclusions and standalone installer payload. No host installation changes performed.'

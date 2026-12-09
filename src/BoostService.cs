@@ -347,6 +347,12 @@ namespace LawmurfTweaks
                 catch (Exception e) { store.Log(change.Key + ": focus update skipped: " + e.Message); }
             }
         }
+        // Activity names the service a skip or failure was about, e.g. "Windows Search indexing (WSearch)", not just "service".
+        internal static string ReportLabel(string key, string argument)
+        {
+            if (key != "service" || String.IsNullOrEmpty(argument)) return key;
+            return RecoveryRow.NameFor(key, argument) + " (" + argument + ")";
+        }
         private TweakChange TryTweak(string key, int pid, string argument, List<string> report, long expectedStartTicks = 0)
         {
             TweakChange change = null;
@@ -365,7 +371,7 @@ namespace LawmurfTweaks
                 if (change == null)
                 {
                     SetRecovery(key, argument, pid, expectedStartTicks, RecoveryState.Skipped, "Already configured or not applicable.");
-                    report.Add(key + ": already configured or not applicable.");
+                    report.Add(ReportLabel(key, argument) + ": already configured or not applicable.");
                     return null;
                 }
                 if (key == "game-qos" && expectedStartTicks != 0 &&
@@ -411,7 +417,7 @@ namespace LawmurfTweaks
                 }
                 if (change == null) SetRecovery(key, argument, pid, expectedStartTicks, RecoveryState.Skipped, reason, RecoveryRow.Failure(error));
                 else SetRecovery(change, journaled ? RecoveryState.PendingRestore : RecoveryState.Skipped, reason, journaled ? RecoveryReason.NotAttempted : RecoveryRow.Failure(error));
-                report.Add(key + (key == "trim" ? ": trim skipped or measurement unavailable; no reversible setting changed. " : journaled ? ": may have been partially applied; recovery record retained. " : ": skipped without changes. ") + reason);
+                report.Add(ReportLabel(key, argument) + (key == "trim" ? ": trim skipped or measurement unavailable; no reversible setting changed. " : journaled ? ": may have been partially applied; recovery record retained. " : ": skipped without changes. ") + reason);
                 return null;
             }
         }
@@ -794,10 +800,15 @@ namespace LawmurfTweaks
 
         public string SetAsideDamagedJournal() { return SetAsideDamagedJournal(SessionPlanChoice.None); }
 
+        // Set by Switch to Balanced when the leftover session plan's origin couldn't be verified, so the
+        // window can ask the user before deleting it. Cleared at the start of every set aside.
+        public Guid? UnverifiedSessionPlan { get; private set; }
+
         public string SetAsideDamagedJournal(SessionPlanChoice choice)
         {
             return WithRecoveryGate(() =>
             {
+                UnverifiedSessionPlan = null;
                 if (Active) throw new InvalidOperationException("Finish the current boost first.");
                 if (!store.Exists("boost-journal.json")) return "There is no recovery record to set aside.";
                 string path = store.FilePath("boost-journal.json");
@@ -829,7 +840,9 @@ namespace LawmurfTweaks
                 if (!IsCreatedSessionPlan(active.Value, saved, record))
                 {
                     ActivateBalanced();
-                    return "Switched to the Balanced power plan, as you chose. The previous plan was kept because its origin could not be verified.";
+                    UnverifiedSessionPlan = active.Value;
+                    return "Switched to the Balanced power plan, as you chose. The plan named \"" + GamingPowerTweaks.SessionPlanName + "\" (" + active.Value
+                        + ") was kept because its origin could not be verified.";
                 }
                 SwitchToBalancedAndRemoveSessionPlan(active.Value);
                 return "Switched to the Balanced power plan, as you chose. The temporary session plan was removed.";
@@ -875,6 +888,38 @@ namespace LawmurfTweaks
             }
             catch (InvalidDataException) { return false; }
             catch (RegexMatchTimeoutException) { return false; }
+        }
+
+        // Deletes a leftover session plan the app couldn't prove it created. Called only after the user
+        // confirms, and only for an inactive custom plan that still has the session plan's name.
+        public string DeleteUnverifiedSessionPlan(Guid plan)
+        {
+            return WithRecoveryGate(() =>
+            {
+                if (Active) throw new InvalidOperationException("Finish the current boost first.");
+                if (powerPlans == null) throw new InvalidOperationException("The power plan cannot be removed here. Delete it in Power Options.");
+                if (WindowsSystem.PowerName(plan.ToString()) != "Custom plan") throw new InvalidOperationException("Only a custom power plan can be removed.");
+                if (!powerPlans.Exists(plan))
+                {
+                    if (UnverifiedSessionPlan == plan) UnverifiedSessionPlan = null;
+                    return "The power plan was already removed.";
+                }
+                Guid active;
+                if (Guid.TryParse(system.GetPowerScheme(), out active) && active == plan)
+                    throw new InvalidOperationException("That power plan is active now, so it was kept. Switch to another plan first.");
+                var names = system as IPowerSchemeNames;
+                if (names == null || !IsNamedSessionPlan(names, plan))
+                    throw new InvalidOperationException("That power plan was renamed, so it was kept.");
+                Guid accepted;
+                if (Guid.TryParse(store.Read<string>(AcceptedPlanFile, () => null), out accepted) && accepted == plan)
+                    store.Delete(AcceptedPlanFile);
+                powerPlans.Delete(plan);
+                GamingPowerTweaks.ForgetCreatedPlan(store, plan);
+                if (UnverifiedSessionPlan == plan) UnverifiedSessionPlan = null;
+                string message = "Deleted the power plan named \"" + GamingPowerTweaks.SessionPlanName + "\" (" + plan + "), as you chose.";
+                store.Log(message);
+                return message;
+            }, () => { throw new TimeoutException(RecoveryBusyMessage); });
         }
 
         private void ActivateBalanced()
