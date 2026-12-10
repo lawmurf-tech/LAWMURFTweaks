@@ -22,13 +22,15 @@ New in 2.2.0:
 - [x] Without Administrator, the Booster page names the service controls: 2 in Open and Performance, 9 in Ultimate (with Windows Update and the four updaters) (2026-12-09).
 - [x] Activity names skipped services, e.g. "Windows Search indexing (WSearch): skipped without changes" (2026-12-09).
 - [x] **Restart as Administrator** relaunches elevated (UAC approved by the owner, 2026-12-09).
-- [ ] Declining the prompt continues with standard access.
+- [x] Declining the prompt continues with standard access: the app stayed open, showed "Continuing with standard access" and logged the decline (RC1, 2026-12-10).
 - [ ] **Found:** after **Restart as Administrator**, updating fails with "A running LAWMURF process could not be verified". Standard-access setup can't inspect the elevated app, and the message doesn't say to exit it from the tray. **Fixed and re-tested live (2026-12-09):** standard-access setup couldn't read the elevated app's modules to confirm its path. It now uses the limited path query, and with the app running as Administrator it closed the app and updated (settings and 40 games kept). If it ever can't close the app, it says to choose Exit app.
 - [x] Updating with the fixed build after exiting the elevated app kept settings; on exit the app cleared the pending Windows Search record (2026-12-09).
 - [x] As Administrator in Performance: `WSearch` stopped during the game and running again when it closed; `DiagTrack`, already disabled, was left alone (Among Us, 2026-12-09).
 - [x] As Administrator in Ultimate (Among Us, 2026-12-09): `BITS` stopped during the game and running again afterwards. `wuauserv`, `DoSvc`, `DiagTrack` and the Edge, Google and Mozilla updaters weren't running and were left alone. Adobe was reported as not installed.
 - [x] **Found and fixed:** Windows Search took longer than 4 s to stop and to start. The boost reported an error, and the restore stayed pending with Search already running again. Now a stop or start that Windows has accepted counts as done (`9d7b6fd`). Re-tested with the fixed build (Ultimate, Among Us, 2026-12-09): `WSearch` and `BITS` stopped during the game, both running again afterwards, and nothing was left pending.
-- [ ] Stopping `wuauserv` and `DoSvc` while they're running (they were idle in this test). Record what happens if Windows refuses to stop `DoSvc`.
+- [x] `DoSvc` running at game start: stopped during the game, running again afterwards (RC1, Ultimate, as Administrator, 2026-12-10).
+- [x] `wuauserv` running during an update check: left running with "Windows servicing or a pending restart was detected; Windows Update left running." In 17 minutes it never ran while the update workers were idle (it stopped by itself first), so stopping and restarting `wuauserv` itself wasn't observed live. It uses the same stop and restart code as `WSearch`, `BITS` and `DoSvc`.
+- [x] **Limitation found:** during the update check, the app stopped `WSearch`, and Windows started it again about a second later (`SearchIndexer` started at 15:29:10). Restore found it running, which is correct, but Activity only said "applied". Known issue for the notes: pausing Windows Search may not stick while Windows is installing updates.
 - [x] An updater that is installed but not running changes nothing (Edge, Google, Mozilla); one that isn't installed is reported as not installed (Adobe) (2026-12-09).
 - [x] Wallpaper Engine is paused (28 of 28 threads) and resumed (2026-12-09).
 - [ ] Widgets and iCloud are paused and resumed (not running on the test PC).
@@ -36,7 +38,9 @@ New in 2.2.0:
 - [x] On a single-GPU PC it's hidden (RTX 4070 only, 2026-12-09).
 - [x] Upgrade from 2.1.1 keeps settings and tracked games and adds `LICENSE`: 40 tracked games kept, receipt lists 10 files including `LICENSE` (2026-12-09).
 - [x] Setup removes leftover `LawmurfTweaks-Uninstall-*` folders from earlier uninstalls: all 10 on the test PC were removed by the upgrade (2026-12-09).
-- [ ] Uninstall leaves no `LawmurfTweaks-Uninstall-*` folder in `%TEMP%`, including when the folder is briefly locked.
+- [x] Uninstall with the app running as Administrator (RC1, 2026-12-10): setup closed the app; the app folder, shortcut, startup entry and Installed apps entry were removed; no `LawmurfTweaks-Uninstall-*` folder was left in `%TEMP%`; settings, 40 tracked games and the data folder were kept; all 23 existing Windows graphics preferences were unchanged (the app had set none).
+- [ ] Uninstall with the temporary folder deliberately locked (not tried).
+- [x] Reinstall after uninstall: RC1 files, settings and games kept; the app opened straight to the Booster page. **Wording issue (predates 2.2.0):** setup's last page still says "Open it to complete first-time setup" when kept settings already have setup completed.
 - [ ] FFXIV benchmark: Off, Performance and Ultimate through the app's recorder, compared with 2.1.1. Report the result; promise no gain.
 - [ ] Optional: Windows 10 install, boost and restore smoke test.
 

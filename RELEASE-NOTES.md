@@ -55,6 +55,8 @@ These are listed in `RELEASE-CHECKLIST.md`.
 
 - Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
 - An updater's own schedule can start it again during a game. The app reports this and doesn't stop it again.
+- While Windows is installing updates, Windows can start Windows Search again soon after the app pauses it. The app leaves it running, but Activity still says the pause was applied. Windows Update itself is left running while Windows is servicing.
+- After uninstalling and reinstalling, setup's last page says "Open it to complete first-time setup" even when your kept settings already have it done. The app opens normally.
 - The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
 
 ## Checking your download
