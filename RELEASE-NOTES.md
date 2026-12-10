@@ -25,6 +25,7 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 - Setup can close the app when it's running as Administrator. Before, updating after **Restart as Administrator** failed with "A running LAWMURF process could not be verified". If setup still can't close it, it says to choose **Exit app**. Found in live testing.
 - A slow service, such as Windows Search, is no longer reported as failed when it takes more than 4 seconds to stop, and its restore is no longer left pending while it's starting again. Found in live testing.
 - Activity names the service in every line about it (paused, restored or skipped), for example "Windows Search indexing (WSearch): restore checked", instead of "service".
+- If recording fails or can't be saved while a game is in front, the app no longer opens a warning box over the game, which pulled full-screen games out of focus. It notes the failure in the status line and Activity, and shows the usual corner popup, which doesn't take focus. Found in live testing (after release candidate 1).
 
 ## Testing
 
@@ -69,7 +70,7 @@ These are listed in `RELEASE-CHECKLIST.md`.
 - Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
 - An updater's own schedule can start it again during a game. The app reports this and doesn't stop it again.
 - While Windows is installing updates, Windows can start Windows Search again soon after the app pauses it. The app leaves it running, but Activity still says the pause was applied. Windows Update itself is left running while Windows is servicing.
-- If recording can't start while a game is running full screen, the app shows its error box over the game. That takes focus from the game: in 3DMark it stalled one run and invalidated another. Benchmarks such as 3DMark Time Spy that start a new program for each test can't be recorded with the FPS recorder.
+- The FPS recorder follows one game program, so it can't record benchmarks such as 3DMark Time Spy that start a new program for each test. Use the benchmark's own score instead.
 - After uninstalling and reinstalling, setup's last page says "Open it to complete first-time setup" even when your kept settings already have it done. The app opens normally.
 - The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
 

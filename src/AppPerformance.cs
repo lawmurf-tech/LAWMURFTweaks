@@ -77,17 +77,29 @@ namespace LawmurfTweaks
         private async void ToggleRecording()
         {
             if (inspectionOnly || busy || performanceFinishing || recordingStarting || closing || exiting || exitRequested) return;
+            bool stopping = performanceInstance != null;
             try
             {
-                if (performanceInstance != null) await FinishPerformance(true);
+                if (stopping) await FinishPerformance(true);
                 else if (selection.Current != null) await StartPerformance(selection.Current);
                 else SetStatus("Start a recognised or tracked game, then press Start recording.");
             }
             catch (Exception error)
             {
-                if (!ReportRecordingDeclined(error)) Error(error);
+                if (ReportRecordingDeclined(error)) { }
+                else if (RecordingErrorStaysQuiet(selection.Current != null, Window.IsActive)) ReportRecordingFailure(error, stopping);
+                else Error(error);
             }
             finally { RefreshRecordingControls(); if (exitRequested) ExitApplication(); }
+        }
+        // A game in front keeps focus: a modal box here would pull it out of full screen.
+        internal static bool RecordingErrorStaysQuiet(bool gameRunning, bool appActive) { return gameRunning && !appActive; }
+        private void ReportRecordingFailure(Exception error, bool stopping)
+        {
+            string title = stopping ? "Recording couldn't be saved" : "Recording didn't start";
+            string message = title + ": " + error.Message;
+            store.Log(message); SetStatus(message);
+            Notify(title, error.Message + "\nYour game kept focus. Details are in Activity.");
         }
         private bool ReportRecordingDeclined(Exception error)
         {
