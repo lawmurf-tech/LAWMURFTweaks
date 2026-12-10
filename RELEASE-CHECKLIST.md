@@ -1,11 +1,11 @@
 # Release checklist — 2.2.0
 
-Status: **pre-release (release candidate 1) prepared 2026-12-09 from branch `claude/2.2.0-known-issues`; partly live-tested** (one Windows 11 PC, one NVIDIA GPU, Among Us as the test game; service tests with the app restarted as Administrator). Pushing and publishing are the project owner's decisions.
+Status: **final release build prepared 2026-12-10 from branch `claude/2.2.0-known-issues`, after RC1 (2026-12-09); live-tested except the items marked not done** (one Windows 11 PC, one NVIDIA GPU, Among Us as the test game; service tests with the app restarted as Administrator). Pushing and publishing are the project owner's decisions.
 
 ## Automated
 
 - [x] `release.ps1`: **1,609 app checks and 102 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
-- [ ] **Windows build and checks** passes on the pull request.
+- [x] **Windows build and checks** passes on the pull request.
 
 ## Live checks (Windows 11 test PC)
 
@@ -45,7 +45,8 @@ New in 2.2.0:
 - [ ] Benchmark compared with 2.1.1 (not done).
 - [x] **Problem found:** the FPS recorder can't follow Time Spy, which starts a new `3DMarkTimeSpy.exe` for each test, so recording failed after 4 seconds. The failure then showed a modal "Action could not be completed" box over the full-screen benchmark, which took focus: one run stalled in Graphics Test 1, and the next was rejected as "Windowed mode". Fixed after RC1: while a game runs and the app isn't the active window, a recording failure goes to the status line, Activity and the non-activating corner popup instead of a modal box (3 new checks; 1,612 app checks pass).
 - [ ] Live re-test of that fix (2026-12-10, fixed build over RC1, standard access, recording started from the app during a Time Spy run): **not exercised.** Both times, recording *started* after the Windows permission prompt was approved, so the failure path never ran.
-- [x] **Problem found in the re-test:** after the permission prompt closed, LAWMURF Tweaks stayed in front of the full-screen benchmark (seen every second for 40 s), and Time Spy hung in its demo both times. The tester couldn't close it and had to restart Windows. Starting a recording mid-game without Administrator, which needs the prompt, isn't safe with a full-screen game. Candidate fix for the final release: hand focus back to the game after the prompt, or ask for permission only before the game goes full screen. Needs a live check either way. Installed app and settings were put back to RC1 afterwards.
+- [x] **Problem found in the re-test:** after the permission prompt closed, LAWMURF Tweaks stayed in front of the full-screen benchmark (seen every second for 40 s), and Time Spy hung in its demo both times. The tester couldn't close it and had to restart Windows. Starting a recording mid-game without Administrator, which needs the prompt, isn't safe with a full-screen game. Installed app and settings were put back to RC1 afterwards.
+- [x] Tried and dropped: handing focus back to the game after the prompt. A live check with a windowed test program showed the app is already in front when recording starts (as it is whenever recording is started from the app or its tray menu), so the change never ran. The hangs needed recording to be started behind a full-screen game, which only the test automation did. Listed in the notes as a known issue instead: start recording before going back into a full-screen game.
 - [x] Changing mode during a boost restored the old mode's changes and applied the new mode straight away, and closing the game restored it cleanly.
 - [ ] Optional: Windows 10 install, boost and restore smoke test.
 
@@ -53,7 +54,8 @@ New in 2.2.0:
 
 - [x] Pre-release: RC1 notes, manifest status and hashes filled in; files copied to `releases\2.2.0\` (2026-12-09).
 - [x] Published the pre-release **LAWMURF Tweaks 2.2.0 RC1** from tag `v2.2.0-rc.1` (commit `7f7ce75`, **Windows build and checks** passed) on 2026-12-09, with the tested files uploaded by hand. The downloaded assets match `SHA256SUMS.txt`, and 2.1.1 stays the latest release.
-- [ ] After the remaining live checks: set the final `ReleaseDate` and notes, rebuild, refresh the hashes, tag `v2.2.0` and publish on the owner's go-ahead.
+- [x] Final notes, `ReleaseDate` 2026-12-10 and manifest status set; release rebuilt with the recording-error fix (2026-12-10): `release.ps1` passed **1,612 app checks and 102 installer checks** and verified the packages; hashes put in the notes, then `release.ps1 -RefreshSourceOnly` rebuilt the source ZIP, hash list and manifest.
+- [ ] Merge the pull request, tag `v2.2.0` from main and publish with the files in `releases\2.2.0\`, on the owner's go-ahead.
 
 # Release checklist — 2.1.1 Recovery fixes
 

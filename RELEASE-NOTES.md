@@ -1,6 +1,6 @@
-# LAWMURF Tweaks 2.2.0 — pre-release (release candidate 1)
+# LAWMURF Tweaks 2.2.0
 
-**Pre-release, published for testing on 9 December 2026.** A few checks listed under *Testing* are still to be done before the final 2.2.0. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
+**Released 10 December 2026.** Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
 
 2.2.0 makes Performance and Ultimate do more with Windows' own background services, adds three app groups and a per-game graphics choice, and fixes the 2.1.1 known issues. Settings, tracked games and recovery records carry over from 2.1.x.
 
@@ -29,7 +29,7 @@ The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for eac
 
 ## Testing
 
-Automated: 1,609 app checks and 102 installer checks passed, and the release packages passed final verification.
+Automated: 1,612 app checks and 102 installer checks passed, and the release packages passed final verification.
 
 Live, on one Windows 11 PC with one graphics adapter (2026-12-09):
 
@@ -57,19 +57,21 @@ Live with release candidate 1 (2026-12-10):
 
   **No meaningful difference.** The runs were done in this order, and scores rose with each run, so warm-up may explain the small gains. One run per mode can't separate differences this small from normal variation. The boost restored itself after each run.
 
-**To check before the final release:**
+**Not tested live:**
 
 - the GPU preference on a PC with two graphics adapters;
-- stopping and restarting Windows Update itself while Windows isn't installing updates;
-- a benchmark compared with 2.1.1.
+- stopping and restarting Windows Update itself while Windows isn't installing updates (it was never idle and running during testing);
+- a benchmark compared with 2.1.1;
+- the fix for recording errors during a game (it's covered by automated checks).
 
-These are listed in `RELEASE-CHECKLIST.md`.
+Details are in `RELEASE-CHECKLIST.md`.
 
 ## Known issues
 
 - Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
 - An updater's own schedule can start it again during a game. The app reports this and doesn't stop it again.
 - While Windows is installing updates, Windows can start Windows Search again soon after the app pauses it. The app leaves it running, but Activity still says the pause was applied. Windows Update itself is left running while Windows is servicing.
+- Without Administrator, starting a recording shows Windows' permission prompt, which takes a full-screen game out of full screen. Start recording before you go back into the game.
 - The FPS recorder follows one game program, so it can't record benchmarks such as 3DMark Time Spy that start a new program for each test. Use the benchmark's own score instead.
 - After uninstalling and reinstalling, setup's last page says "Open it to complete first-time setup" even when your kept settings already have it done. The app opens normally.
 - The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
@@ -80,9 +82,9 @@ This release isn't code-signed, so Windows SmartScreen may say the publisher is 
 
 | File | SHA-256 |
 | --- | --- |
-| `LawmurfTweaks-Setup-2.2.0.exe` | `d7e95a198c7f101d552eb8adf142b16c59239b4550f99fc30cb889d24fa9a377` |
-| `LawmurfTweaks-v2.2.0-booster-win-x64.zip` | `ac304d73e3ae6ce19a8bfb3fcc2a1c6b331aa80b8671243f9700201408334a84` |
-| `LawmurfTweaks.exe` (inside the installer and the portable ZIP) | `62f173350c1e44e477e252d9ecf036921702e37832f5d61391aec3af43c69e6d` |
+| `LawmurfTweaks-Setup-2.2.0.exe` | `62eec4e13e43e8162a1cc5920c42bc67bc071a5c56e2ec4214911813ae241c0a` |
+| `LawmurfTweaks-v2.2.0-booster-win-x64.zip` | `88c3c2456a8b983eb081bd99d7afb2b04d78b36875b44e5a7b90644298eb2f41` |
+| `LawmurfTweaks.exe` (inside the installer and the portable ZIP) | `9d2ee0d46c84b164687986fcc47914d1b136f986480e98f2af3c87b7befe588d` |
 
 The source ZIP's hash is in `SHA256SUMS.txt`. It can't be listed here because the source ZIP contains these notes. If a hash doesn't match, don't run the file, and report it on the Issues page.
 
