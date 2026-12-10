@@ -41,13 +41,26 @@ Live, on one Windows 11 PC with one graphics adapter (2026-12-09):
 - Setup updated the app while it was running as Administrator, after closing it itself.
 - The GPU option stayed hidden on this single-GPU PC.
 
+Live with release candidate 1 (2026-12-10):
+
+- Declining the Windows permission prompt kept the app open with standard access.
+- As Administrator, Ultimate stopped Delivery Optimization during the game and started it again afterwards. Windows Update was left running because Windows was installing updates, as designed.
+- Uninstalling while the app ran as Administrator closed the app, removed the app, shortcut, startup entry and Installed apps entry, left no temporary folder, and kept settings and tracked games. Reinstalling kept them too.
+- 3DMark Time Spy (one run per mode, standard access, so services weren't paused):
+
+  | Mode | Time Spy | Graphics | CPU |
+  |---|---|---|---|
+  | Off | 15,515 | 17,462 | 9,508 |
+  | Ultimate | 15,585 (+0.5%) | 17,484 (+0.1%) | 9,649 (+1.5%) |
+  | Performance | 15,673 (+1.0%) | 17,537 (+0.4%) | 9,784 (+2.9%) |
+
+  **No meaningful difference.** The runs were done in this order, and scores rose with each run, so warm-up may explain the small gains. One run per mode can't separate differences this small from normal variation. The boost restored itself after each run.
+
 **To check before the final release:**
 
-- declining the Windows permission prompt;
-- stopping Windows Update and Delivery Optimization while they're running;
 - the GPU preference on a PC with two graphics adapters;
-- uninstalling;
-- an FFXIV benchmark compared with 2.1.1.
+- stopping and restarting Windows Update itself while Windows isn't installing updates;
+- a benchmark compared with 2.1.1.
 
 These are listed in `RELEASE-CHECKLIST.md`.
 
