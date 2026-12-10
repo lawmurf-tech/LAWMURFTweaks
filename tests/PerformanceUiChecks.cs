@@ -33,6 +33,14 @@ public static class PerformanceUiChecks
             Check((bool)type.GetMethod("ReportRecordingDeclined", Private).Invoke(controller, new object[] { new System.ComponentModel.Win32Exception(1223) })
                 && status.Text.Contains("permission was declined") && File.ReadAllText(Path.Combine(path, "activity.log")).Contains("permission was declined"),
                 "declined recording permission updates status and Activity without opening a prompt");
+            var quiet = type.GetMethod("RecordingErrorStaysQuiet", BindingFlags.Static | BindingFlags.NonPublic);
+            Check((bool)quiet.Invoke(null, new object[] { true, false }) && !(bool)quiet.Invoke(null, new object[] { true, true }) && !(bool)quiet.Invoke(null, new object[] { false, false }),
+                "a recording error stays out of the way only while a game runs and the app isn't the active window");
+            type.GetMethod("ReportRecordingFailure", Private).Invoke(controller, new object[] { new InvalidOperationException("The game or recording owner ended before recording could start."), false });
+            Check(status.Text.Contains("Recording didn't start: The game or recording owner ended") && File.ReadAllText(Path.Combine(path, "activity.log")).Contains("Recording didn't start: The game or recording owner ended"),
+                "a recording failure during a game goes to status and Activity without a modal box");
+            type.GetMethod("ReportRecordingFailure", Private).Invoke(controller, new object[] { new IOException("Disk full."), true });
+            Check(status.Text.Contains("Recording couldn't be saved: Disk full."), "a failure while stopping says the recording couldn't be saved");
             var toolbar = (Button)window.FindName("RecordingButton");
             Check(toolbar != null && (string)toolbar.Content == "Start recording" && !toolbar.IsEnabled && Field(type, controller, "performanceInstance") == null, "the toolbar exposes manual recording without starting a capture when the app opens");
             dialog = (Window)type.GetMethod("CreatePerformanceDialog", Private).Invoke(controller, null); var scenario = Find<TextBox>(dialog, "fps-scenario");

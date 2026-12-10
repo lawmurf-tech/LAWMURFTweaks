@@ -133,8 +133,7 @@ namespace LawmurfTweaks
             if (key == "service")
             {
                 if (String.Equals(argument, "wuauserv", StringComparison.OrdinalIgnoreCase)) return "Pause automatic updates";
-                string service;
-                return argument != null && WindowsTweaks.AllowedServices.TryGetValue(argument, out service) ? service : "Windows service";
+                return ServiceTargets.DisplayName(argument) ?? "Windows service";
             }
             if (key == "active-power-plan") return "Gaming power plan";
             if (key == "power-session") return "Session power plan";

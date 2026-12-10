@@ -20,6 +20,14 @@ namespace LawmurfTweaks
                 if (args.Length > 0 && args[0] == "--recording-worker") return ElevatedFrameRecorder.RunWorker(args);
                 directory = AppRuntime.ResolveDataDirectory(args);
                 if (args.Contains("--shutdown")) return AppInstanceChannel.SignalExisting(directory, true) < 0 ? 2 : 0;
+                // Uninstall: put back the per-game graphics preferences the app set. Runs while setup holds the maintenance lock.
+                if (args.Contains("--revert-gpu-preferences"))
+                {
+                    var data = new Storage(directory);
+                    var results = new GpuPreferences(data).DisableAll();
+                    foreach (string line in results) data.Log("Uninstall: " + line);
+                    return results.Any(line => line.Contains("not put back")) ? 3 : 0;
+                }
                 if (args.Length >= 3 && args[0] == "--watchdog") return Watchdog(Int32.Parse(args[1]), Int64.Parse(args[2]), new Storage(directory));
                 if (args.Length >= 2 && args[0] == "--game-desktop") return GameDesktopHost.Run(args[1], new Storage(directory));
                 if (AppRuntime.IsMaintenanceActive())

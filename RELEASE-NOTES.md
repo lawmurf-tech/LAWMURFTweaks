@@ -1,3 +1,95 @@
+# LAWMURF Tweaks 2.2.0
+
+**Released 10 December 2026.** Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).
+
+2.2.0 makes Performance and Ultimate do more with Windows' own background services, adds three app groups and a per-game graphics choice, and fixes the 2.1.1 known issues. Settings, tracked games and recovery records carry over from 2.1.x.
+
+## What's new
+
+- **Modes now decide which services pause.** Before, the game's type decided this, so Open paused the same services as Ultimate.
+  - **Performance** pauses Windows Search indexing and Connected User Experiences (diagnostics) for every game.
+  - **Ultimate** also pauses Windows Update, **Delivery Optimization** (update downloads and peer-to-peer uploads) and **BITS** (background downloads for Windows and apps).
+  - **Open** is unchanged.
+- **App updaters.** Ultimate also pauses the **Microsoft Edge**, **Google**, **Mozilla** and **Adobe Acrobat** updater services during play. You can turn them on in Performance. An updater is paused only when its program is in its vendor's Program Files folder. Updaters usually run briefly; if one isn't running, nothing changes.
+- **Administrator reminder.** Service controls need Administrator. When the selected mode includes any and the app isn't running as Administrator, the Booster page names them and offers **Restart as Administrator** or **Not now**. It never appears during a boost, so the Windows permission prompt can't interrupt a game.
+- **High-performance GPU per game.** On PCs with more than one graphics adapter, such as many laptops, **Games** can set Windows' graphics preference for a game to High performance. Windows applies it the next time the game starts. Unticking, removing the game or uninstalling the app puts the previous choice back. A choice you make later in Windows Settings is kept.
+- **More app groups:** Windows Widgets, Wallpaper Engine and iCloud. Performance and Ultimate can pause them; Open pauses only iCloud syncing when it has no window.
+
+The catalogue has **90 controls** (81 in 2.1.x). See `FEATURES-2.0.0.md` for each one, its source, and the ideas that were considered and left out.
+
+## Fixed
+
+- The installer and portable ZIP now include the MIT `LICENSE`.
+- If the uninstaller's temporary folder is locked, it retries for about 20 seconds. A folder left behind by an earlier uninstall is removed the next time setup runs, if it holds only the uninstall helper.
+- **Switch to Balanced:** if the app can't confirm it made the leftover "LAWMURF gaming session" plan, it now names the plan and asks whether to delete it, instead of leaving it for you to find in Power Options. The app also records the plan's ID before creating it, so this should no longer happen with new boosts.
+- Setup can close the app when it's running as Administrator. Before, updating after **Restart as Administrator** failed with "A running LAWMURF process could not be verified". If setup still can't close it, it says to choose **Exit app**. Found in live testing.
+- A slow service, such as Windows Search, is no longer reported as failed when it takes more than 4 seconds to stop, and its restore is no longer left pending while it's starting again. Found in live testing.
+- Activity names the service in every line about it (paused, restored or skipped), for example "Windows Search indexing (WSearch): restore checked", instead of "service".
+- If recording fails or can't be saved while a game is in front, the app no longer opens a warning box over the game, which pulled full-screen games out of focus. It notes the failure in the status line and Activity, and shows the usual corner popup, which doesn't take focus. Found in live testing (after release candidate 1).
+
+## Testing
+
+Automated: 1,612 app checks and 102 installer checks passed, and the release packages passed final verification.
+
+Live, on one Windows 11 PC with one graphics adapter (2026-12-09):
+
+- The upgrade from 2.1.1 kept 40 tracked games, added `LICENSE` and removed 10 leftover uninstall folders.
+- The Administrator reminder listed the right controls in each mode, and Activity named the skipped services.
+- A Performance boost with a real game paused and resumed Firefox and Wallpaper Engine.
+- Ending the app mid-boost: the helper restored everything.
+- **Restart as Administrator** relaunched the app with Administrator rights.
+- As Administrator, Performance and Ultimate boosts stopped Windows Search indexing and BITS during the game and started them again afterwards. Services that weren't running were left alone, and Adobe's updater was reported as not installed.
+- Setup updated the app while it was running as Administrator, after closing it itself.
+- The GPU option stayed hidden on this single-GPU PC.
+
+Live with release candidate 1 (2026-12-10):
+
+- Declining the Windows permission prompt kept the app open with standard access.
+- As Administrator, Ultimate stopped Delivery Optimization during the game and started it again afterwards. Windows Update was left running because Windows was installing updates, as designed.
+- Uninstalling while the app ran as Administrator closed the app, removed the app, shortcut, startup entry and Installed apps entry, left no temporary folder, and kept settings and tracked games. Reinstalling kept them too.
+- 3DMark Time Spy (one run per mode, standard access, so services weren't paused):
+
+  | Mode | Time Spy | Graphics | CPU |
+  |---|---|---|---|
+  | Off | 15,515 | 17,462 | 9,508 |
+  | Ultimate | 15,585 (+0.5%) | 17,484 (+0.1%) | 9,649 (+1.5%) |
+  | Performance | 15,673 (+1.0%) | 17,537 (+0.4%) | 9,784 (+2.9%) |
+
+  **No meaningful difference.** The runs were done in this order, and scores rose with each run, so warm-up may explain the small gains. One run per mode can't separate differences this small from normal variation. The boost restored itself after each run.
+
+**Not tested live:**
+
+- the GPU preference on a PC with two graphics adapters;
+- stopping and restarting Windows Update itself while Windows isn't installing updates (it was never idle and running during testing);
+- a benchmark compared with 2.1.1;
+- the fix for recording errors during a game (it's covered by automated checks).
+
+Details are in `RELEASE-CHECKLIST.md`.
+
+## Known issues
+
+- Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
+- An updater's own schedule can start it again during a game. The app reports this and doesn't stop it again.
+- While Windows is installing updates, Windows can start Windows Search again soon after the app pauses it. The app leaves it running, but Activity still says the pause was applied. Windows Update itself is left running while Windows is servicing.
+- Without Administrator, starting a recording shows Windows' permission prompt, which takes a full-screen game out of full screen. Start recording before you go back into the game.
+- The FPS recorder follows one game program, so it can't record benchmarks such as 3DMark Time Spy that start a new program for each test. Use the benchmark's own score instead.
+- After uninstalling and reinstalling, setup's last page says "Open it to complete first-time setup" even when your kept settings already have it done. The app opens normally.
+- The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
+
+## Checking your download
+
+This release isn't code-signed, so Windows SmartScreen may say the publisher is unknown. Before running a file, check that its SHA-256 hash matches this list. In PowerShell, run `Get-FileHash "$HOME\Downloads\LawmurfTweaks-Setup-2.2.0.exe" -Algorithm SHA256`, changing the folder if you saved the file somewhere else. PowerShell shows the hash in capital letters, which is fine.
+
+| File | SHA-256 |
+| --- | --- |
+| `LawmurfTweaks-Setup-2.2.0.exe` | `62eec4e13e43e8162a1cc5920c42bc67bc071a5c56e2ec4214911813ae241c0a` |
+| `LawmurfTweaks-v2.2.0-booster-win-x64.zip` | `88c3c2456a8b983eb081bd99d7afb2b04d78b36875b44e5a7b90644298eb2f41` |
+| `LawmurfTweaks.exe` (inside the installer and the portable ZIP) | `9d2ee0d46c84b164687986fcc47914d1b136f986480e98f2af3c87b7befe588d` |
+
+The source ZIP's hash is in `SHA256SUMS.txt`. It can't be listed here because the source ZIP contains these notes. If a hash doesn't match, don't run the file, and report it on the Issues page.
+
+---
+
 # LAWMURF Tweaks 2.1.1
 
 Prepared on **9 December 2026**. Publisher: **LAWMURF**. Licence: **MIT** (see `LICENSE`). This release is **not code-signed**. Report problems on the [GitHub Issues page](https://github.com/lawmurf-tech/LAWMURFTweaks/issues).

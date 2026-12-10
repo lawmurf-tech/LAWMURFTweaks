@@ -22,6 +22,18 @@ public static class GamingPowerChecks
         old.GamingPowerTweaks.Add(definitions[0].Id);
         Check(old.HasPowerTweaks && !old.UnparkCores && !old.DisableCpuIdle, "a new power control independently requests a copied session plan");
 
+        var ordered = new MemoryPower(); var orderStore = Store("power-record-order"); ordered.RecordStore = orderStore;
+        var orderAdapter = new GamingPowerTweaks(ordered, orderStore);
+        var orderChange = orderAdapter.Prepare("power-session", 0, Request(definitions.Select(d => d.Id)));
+        orderAdapter.Apply(orderChange);
+        Check(ordered.RecordBeforeCopy && orderStore.Exists(GamingPowerTweaks.CreatedPlanFile(Target(orderChange))), "the session plan's ID is recorded before the copy is created");
+        ordered = new MemoryPower { DuplicateFailure = true }; orderStore = Store("power-record-copy-failure"); ordered.RecordStore = orderStore;
+        orderAdapter = new GamingPowerTweaks(ordered, orderStore);
+        orderChange = orderAdapter.Prepare("power-session", 0, Request(definitions.Select(d => d.Id)));
+        bool copyFailed = false; try { orderAdapter.Apply(orderChange); } catch (IOException) { copyFailed = true; }
+        Check(copyFailed && !ordered.Plans.ContainsKey(Target(orderChange)) && !orderStore.Exists(GamingPowerTweaks.CreatedPlanFile(Target(orderChange))) && ordered.Active == MemoryPower.Original,
+            "a failed plan copy leaves no copy, no ID record and the user's plan active");
+
         var memory = new MemoryPower(); var adapter = new GamingPowerTweaks(memory); string before = memory.OriginalData();
         var change = adapter.Prepare("power-session", 0, Request(definitions.Select(d => d.Id)));
         Check(memory.Mutations == 0 && change.Details.Count == 0, "preparing a copied game power plan performs no mutation");
@@ -146,8 +158,8 @@ public static class GamingPowerChecks
         public readonly HashSet<Guid> Unsupported = new HashSet<Guid>();
         public Guid Active = Original, PartialFailure;
         public int Mutations, Writes, Activations;
-        public bool Journaled = true, RenameFailure, ReadsAfterLastWrite;
-        public Storage Store;
+        public bool Journaled = true, RenameFailure, ReadsAfterLastWrite, DuplicateFailure, RecordBeforeCopy;
+        public Storage Store, RecordStore;
         public string OriginalName;
         public MemoryPower()
         {
@@ -161,7 +173,12 @@ public static class GamingPowerChecks
         public string GetActiveScheme() { return Active.ToString(); }
         public string GetPowerSchemeName(string guid) { return guid == Original.ToString() ? OriginalName : null; }
         public bool Exists(Guid scheme) { return Plans.ContainsKey(scheme); }
-        public void Duplicate(Guid source, Guid target) { BeforeMutation(); Plans.Add(target, Plans[source].Clone()); }
+        public void Duplicate(Guid source, Guid target)
+        {
+            if (RecordStore != null) RecordBeforeCopy = RecordStore.Exists(GamingPowerTweaks.CreatedPlanFile(target));
+            if (DuplicateFailure) throw new IOException("simulated copy failure");
+            BeforeMutation(); Plans.Add(target, Plans[source].Clone());
+        }
         public void Rename(Guid scheme) { if (RenameFailure) throw new IOException("simulated rename failure"); }
         public uint? ReadAc(Guid scheme, Guid group, Guid setting) { ReadsAfterLastWrite = true; uint value; return Unsupported.Contains(setting) || !Plans[scheme].Ac.TryGetValue(setting, out value) ? (uint?)null : value; }
         public void WriteAc(Guid scheme, Guid group, Guid setting, uint value)

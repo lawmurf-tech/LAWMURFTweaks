@@ -97,10 +97,12 @@ namespace LawmurfTweaks
             change.Details = new List<string>();
             if (!String.Equals(platform.GetActiveScheme(), original.ToString(), StringComparison.OrdinalIgnoreCase) || platform.Exists(target))
             { change.NoChange = true; change.Details.Add("Session power controls skipped: the active plan or target changed before apply."); return; }
-            // Start with the user's plan, including its battery (DC) settings.
-            platform.Duplicate(original, target);
-            // Keep the generated GUID independently of the recovery journal before activation.
+            // Record the generated GUID before the copy exists, so a copy is never left without a record of
+            // whose it is. If the record can't be written, nothing is created.
             if (store != null) store.Write(CreatedPlanFile(target), target.ToString());
+            // Start with the user's plan, including its battery (DC) settings.
+            try { platform.Duplicate(original, target); }
+            catch { if (!platform.Exists(target)) ForgetCreatedPlan(store, target); throw; }
             platform.Rename(target);
             int changed = 0;
             if (request.HighPerformance)

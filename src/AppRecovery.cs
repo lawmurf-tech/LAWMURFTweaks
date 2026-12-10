@@ -128,6 +128,13 @@ namespace LawmurfTweaks
             try
             {
                 string message = boost.SetAsideDamagedJournal(choice);
+                Guid? leftover = boost.UnverifiedSessionPlan;
+                if (leftover.HasValue && !inspectionOnly && Confirm("A power plan named \u201c" + GamingPowerTweaks.SessionPlanName + "\u201d is still in Power Options (" + leftover.Value
+                    + ").\n\nThe app couldn't confirm that it made this plan, so it may be one you made yourself. Delete it?", "Delete leftover power plan?"))
+                {
+                    try { message += " " + boost.DeleteUnverifiedSessionPlan(leftover.Value); }
+                    catch (Exception error) { message += " The plan wasn't deleted: " + error.Message; store.Log("Leftover power plan not deleted: " + error.Message); }
+                }
                 ClearRecoveryReadError();
                 recoverySetAsideMessage = message;
                 AppRuntime.CleanupStaleWatchdogMarkers(store, AppRuntime.ProcessIdentityMayBeAlive);

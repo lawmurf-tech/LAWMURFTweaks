@@ -25,7 +25,7 @@ internal static class InstallerTests
             string fixtureParent = args.Length == 0 ? Path.GetTempPath() : Path.GetFullPath(args[0]);
             fixtures = Path.Combine(fixtureParent, "i-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(fixtures);
-            PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); LegacyRecorderUpgradeChecks(); PreviousRecorderReceiptChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); FinishAndCleanupChecks();
+            PayloadChecks(); PathChecks(); JunctionChecks(); InstallChecks(); LegacyRecorderUpgradeChecks(); PreviousRecorderReceiptChecks(); LicenceUpgradeChecks(); FailureChecks(); UninstallChecks(); RegistrationRules(); FinishAndCleanupChecks();
             Console.WriteLine(checks + " installer checks passed. Staging-only fixtures: " + fixtures);
             return 0;
         }
@@ -77,6 +77,35 @@ internal static class InstallerTests
         using (var cleaner = Process.Start(UninstallWorkerCleanup.AfterExit(helper, fixtures, worker.Id, worker.StartTime.ToUniversalTime().Ticks - 1)))
             Check(cleaner.WaitForExit(9000) && cleaner.ExitCode == 0 && !File.Exists(helper) && File.Exists(unrelated),
                 "cleanup does not wait on a reused PID and preserves unrelated files");
+        StaleHelperSweepChecks();
+    }
+    private static void StaleHelperSweepChecks()
+    {
+        string temp = Path.Combine(fixtures, "sweep"); Directory.CreateDirectory(temp);
+        Func<string, string[], bool, string> make = (name, files, old) =>
+        {
+            string folder = Path.Combine(temp, name); Directory.CreateDirectory(folder);
+            foreach (string file in files) File.WriteAllText(Path.Combine(folder, file), "x");
+            if (old) Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow.AddDays(-2));
+            return folder;
+        };
+        string stale = make("LawmurfTweaks-Uninstall-" + Guid.NewGuid().ToString("N"), new[] { InstallIdentity.UninstallerFile, "cleanup.log" }, true);
+        string fresh = make("LawmurfTweaks-Uninstall-" + Guid.NewGuid().ToString("N"), new[] { InstallIdentity.UninstallerFile }, false);
+        string extra = make("LawmurfTweaks-Uninstall-" + Guid.NewGuid().ToString("N"), new[] { InstallIdentity.UninstallerFile, "keep.txt" }, true);
+        string badName = make("LawmurfTweaks-Uninstall-notaguid", new[] { InstallIdentity.UninstallerFile }, true);
+        string nested = make("LawmurfTweaks-Uninstall-" + Guid.NewGuid().ToString("N"), new string[0], false);
+        Directory.CreateDirectory(Path.Combine(nested, "child")); Directory.SetLastWriteTimeUtc(nested, DateTime.UtcNow.AddDays(-2));
+        int removed = UninstallWorkerCleanup.SweepStale(temp, TimeSpan.FromHours(1));
+        Check(removed == 1 && !Directory.Exists(stale), "the sweep removes an old helper folder that holds only the helper and its 2.1.x log");
+        Check(Directory.Exists(fresh) && File.Exists(Path.Combine(fresh, InstallIdentity.UninstallerFile)), "the sweep keeps a recent helper folder that may belong to an uninstall in progress");
+        Check(File.Exists(Path.Combine(extra, "keep.txt")) && File.Exists(Path.Combine(extra, InstallIdentity.UninstallerFile)), "the sweep keeps a helper folder holding anything else");
+        Check(Directory.Exists(badName) && Directory.Exists(Path.Combine(nested, "child")), "the sweep keeps folders with other names or subfolders");
+        Check(UninstallWorkerCleanup.SweepStale(Path.Combine(temp, "missing"), TimeSpan.Zero) == 0, "the sweep does nothing when the temporary folder is missing");
+        string data = Path.Combine(fixtures, "cleanup-data");
+        UninstallWorkerCleanup.AppendLog(data, "not written");
+        Check(!Directory.Exists(data), "the cleanup log never creates a data folder");
+        Directory.CreateDirectory(data); UninstallWorkerCleanup.AppendLog(data, "cleanup note");
+        Check(File.ReadAllText(Path.Combine(data, "uninstall-cleanup.log")).Contains("cleanup note"), "a cleanup failure is logged in the kept data folder, not the temporary folder");
     }
 
     private static VerifiedPayload Payload(string content = "release")
@@ -95,7 +124,7 @@ internal static class InstallerTests
     }
     private static void PayloadChecks()
     {
-        var payload = Payload(); Check(payload.Files.Count == 7 && payload.Files.ContainsKey("FEATURES-2.0.0.md") && payload.Bytes > 0, "verified payload includes app, feature inventory, recorder and redistribution notices");
+        var payload = Payload(); Check(payload.Files.Count == 8 && payload.Files.ContainsKey("FEATURES-2.0.0.md") && payload.Files.ContainsKey("LICENSE") && payload.Bytes > 0, "verified payload includes app, licence, feature inventory, recorder and redistribution notices");
         string target = Path.Combine(fixtures, "extracted"); payload.Extract(target);
         Check(Directory.GetFiles(target).Select(Path.GetFileName).OrderBy(n => n).SequenceEqual(InstallIdentity.PayloadNames.OrderBy(n => n)), "safe extraction writes only the allowlisted payload files");
         Throws<IOException>(() => payload.Extract(target), "extraction refuses a nonempty target");
@@ -172,7 +201,7 @@ internal static class InstallerTests
         var receipt = fixture.Engine.ReadReceipt(); receipt.Version = "1.9.5";
         receipt.Files = receipt.Files.Where(file => InstallIdentity.PreviousReceiptNames.Contains(file.Name, StringComparer.Ordinal)).ToList();
         string inventory = Path.Combine(fixture.Root, "FEATURES-2.0.0.md"), receiptPath = Path.Combine(fixture.Root, InstallIdentity.ReceiptFile);
-        File.Delete(inventory); File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(receipt));
+        File.Delete(inventory); File.Delete(Path.Combine(fixture.Root, "LICENSE")); File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(receipt));
         Check(fixture.Engine.ReadReceipt().Files.Count == 8 && fixture.Engine.ReadReceipt().Version == "1.9.5", "the exact previous recorder-inclusive receipt remains valid for a 2.0 upgrade");
         string data = Path.Combine(fixture.Root, "Data"); Directory.CreateDirectory(data); File.WriteAllText(Path.Combine(data, "settings.json"), "old user settings");
         File.WriteAllText(inventory, "personal inventory notes");
@@ -204,6 +233,22 @@ internal static class InstallerTests
         receipt.Files.RemoveAll(file => file.Name == "personal.txt"); receipt.Files.RemoveAt(0);
         File.WriteAllText(Path.Combine(fixture.Root, InstallIdentity.ReceiptFile), new JavaScriptSerializer().Serialize(receipt));
         Throws<InvalidDataException>(() => fixture.Engine.ReadReceipt(), "previous-version receipt support rejects incomplete file-name sets");
+    }
+    private static void LicenceUpgradeChecks()
+    {
+        var fixture = new Fixture("lic"); fixture.Engine.Install(Payload("v211"), new byte[] { 1 }, new InstallChoices(), m => { });
+        var receipt = fixture.Engine.ReadReceipt(); receipt.Version = "2.1.1";
+        receipt.Files = receipt.Files.Where(file => InstallIdentity.Receipt200Names.Contains(file.Name, StringComparer.Ordinal)).ToList();
+        string licence = Path.Combine(fixture.Root, "LICENSE"), receiptPath = Path.Combine(fixture.Root, InstallIdentity.ReceiptFile);
+        File.Delete(licence); File.WriteAllText(receiptPath, new JavaScriptSerializer().Serialize(receipt));
+        Check(fixture.Engine.ReadReceipt().Version == "2.1.1" && fixture.Engine.ReadReceipt().Files.Count == 9, "a 2.0.0-2.1.1 receipt without LICENSE stays valid for upgrades");
+        File.WriteAllText(licence, "user licence notes");
+        Throws<IOException>(() => fixture.Engine.Install(Payload("v220"), new byte[] { 2 }, new InstallChoices(), m => { }), "an upgrade cannot overwrite a LICENSE file the old receipt never owned");
+        Check(File.ReadAllText(licence) == "user licence notes" && fixture.Engine.ReadReceipt().Version == "2.1.1", "a conflicting LICENSE file and the old receipt are preserved");
+        File.Delete(licence);
+        fixture.Engine.Install(Payload("v220"), new byte[] { 2 }, new InstallChoices(), m => { });
+        Check(fixture.Engine.ReadReceipt().Version == InstallIdentity.Version && fixture.Engine.ReadReceipt().Files.Any(file => file.Name == "LICENSE") && File.ReadAllText(licence).EndsWith(":v220"),
+            "upgrading a 2.1.1 install adds and owns the bundled LICENSE");
     }
     private static void JunctionChecks()
     {
@@ -256,9 +301,13 @@ internal static class InstallerTests
         Directory.CreateDirectory(Path.Combine(f.Root, "Data")); string journal = Path.Combine(f.Root, "Data", "boost-journal.json"); File.WriteAllText(journal, "keep recovery"); File.WriteAllText(Path.Combine(f.Root, "notes.txt"), "keep note");
         f.Engine.Uninstall(m => { });
         Check(InstallIdentity.OwnedNames.All(n => !File.Exists(Path.Combine(f.Root, n))) && !f.Platform.Registered, "uninstall removes exactly its owned files and app integration");
+        Check(f.Platform.Reverts == 1, "uninstall asks the app to put back per-game graphics preferences before removing it");
         Check(File.ReadAllText(journal) == "keep recovery" && File.ReadAllText(Path.Combine(f.Root, "notes.txt")) == "keep note", "uninstall keeps recovery, user files and the nonempty directory");
         Throws<IOException>(() => f.Engine.Uninstall(m => { }), "a second uninstall cannot remove unowned leftovers");
         f = new Fixture("uninstall-clean"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }); f.Engine.Uninstall(m => { }); Check(!Directory.Exists(f.Root), "an empty installation directory is removed without recursive deletion");
+        f = new Fixture("uninstall-revert-fails"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices(), m => { }); f.Platform.FailRevert = true;
+        var messages = new List<string>(); f.Engine.Uninstall(messages.Add);
+        Check(!Directory.Exists(f.Root) && messages.Any(m => m.Contains("Graphics preferences weren't put back")), "a failed graphics-preference revert is reported and doesn't block uninstall");
         f = new Fixture("uninstall-failed"); f.Engine.Install(Payload(), new byte[] { 1 }, new InstallChoices { StartMenu = true, Desktop = true }, m => { }); f.Platform.FailRemove = true;
         Throws<IOException>(() => f.Engine.Uninstall(m => { }), "failed integration removal reports an uninstall failure");
         Check(f.Platform.Registered && f.Engine.ReadReceipt() != null && InstallIdentity.OwnedNames.All(n => File.Exists(Path.Combine(f.Root, n))), "failed uninstall restores registration and leaves a valid installation");
@@ -269,6 +318,8 @@ internal static class InstallerTests
     }
     private static void RegistrationRules()
     {
+        using (var self = Process.GetCurrentProcess())
+            Check(String.Equals(WindowsIntegration.ProcessImagePath(self), self.MainModule.FileName, StringComparison.OrdinalIgnoreCase), "setup reads a process's program path with the limited query it keeps for an app running as Administrator");
         string app = Path.Combine(fixtures, "Programs", "LawmurfTweaks", "LawmurfTweaks.exe");
         Check(WindowsIntegration.CommandTargets("\"" + app + "\" --startup --background", app), "startup removal recognizes the quoted installed app command");
         Check(!WindowsIntegration.CommandTargets("\"" + app + ".other\" --startup", app), "startup removal rejects prefix lookalikes");
@@ -289,5 +340,7 @@ internal static class InstallerTests
         public void Remove(string root) { Registered = StartMenu = Desktop = false; Version = null; if (FailRemove) throw new IOException("simulated removal failure"); }
         public void Restore(string root, object value) { Restores++; var state = (State)value; Registered = state.Registered; StartMenu = state.StartMenu; Desktop = state.Desktop; Version = state.Version; }
         public void EnsureAppClosed(string root) { Closed++; if (FailClose) throw new IOException("simulated pending app restoration"); }
+        public int Reverts; public bool FailRevert;
+        public string RevertAppSettings(string root) { Reverts++; if (FailRevert) throw new IOException("simulated revert failure"); return null; }
     }
 }

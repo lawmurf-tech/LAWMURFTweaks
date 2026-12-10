@@ -117,6 +117,17 @@ namespace Lawmurf.Setup
                 }
             }
         }
+        public string RevertAppSettings(string root)
+        {
+            string app = Path.Combine(root, InstallIdentity.AppFile);
+            if (!File.Exists(app)) return null;
+            var start = new ProcessStartInfo(app, "--revert-gpu-preferences --installed") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
+            using (var request = Process.Start(start))
+            {
+                if (request == null || !request.WaitForExit(15000)) return "Some per-game graphics preferences may not have been put back. Check Settings > System > Display > Graphics.";
+                return request.ExitCode == 0 ? null : "Some per-game graphics preferences weren't put back. Check Settings > System > Display > Graphics; details are in the app's activity log.";
+            }
+        }
         public void EnsureAppClosed(string root)
         {
             string app = Path.Combine(root, InstallIdentity.AppFile);
@@ -127,7 +138,7 @@ namespace Lawmurf.Setup
             var start = new ProcessStartInfo(app, "--shutdown --installed") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
             using (var request = Process.Start(start))
             {
-                if (request == null || !request.WaitForExit(5000) || request.ExitCode != 0) throw new IOException("The running app could not accept the exit request. Restore and exit it from its tray menu, then retry.");
+                if (request == null || !request.WaitForExit(5000) || request.ExitCode != 0) throw new IOException(AdministratorExitAdvice);
             }
             var deadline = DateTime.UtcNow.AddSeconds(20);
             do
@@ -143,21 +154,44 @@ namespace Lawmurf.Setup
             if (File.Exists(Path.Combine(InstallIdentity.UserDataDirectory, "boost-journal.json")))
                 throw new IOException("A booster recovery record is still pending. Open LAWMURF Tweaks, restore its recorded changes and exit, then retry setup. Your recovery record has been kept.");
         }
+        public const string AdministratorExitAdvice = "LAWMURF Tweaks didn't close when setup asked. If you restarted it as Administrator, open it and choose Exit app (or right-click its tray icon and exit), then retry. Setup hasn't changed anything.";
         private static List<Process> FindProcesses(string path)
         {
             var found = new List<Process>();
             foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
             {
-                try
-                {
-                    if (SamePath(process.MainModule.FileName, path)) { found.Add(process); continue; }
-                }
-                catch (InvalidOperationException) { }
-                catch (System.ComponentModel.Win32Exception) { process.Dispose(); throw new IOException("A running LAWMURF process could not be verified. Close it before continuing."); }
+                string image;
+                try { image = ProcessImagePath(process); }
+                catch (InvalidOperationException) { process.Dispose(); continue; }
+                catch (System.ComponentModel.Win32Exception) { process.Dispose(); throw new IOException(AdministratorExitAdvice); }
+                if (image != null && SamePath(image, path)) { found.Add(process); continue; }
                 process.Dispose();
             }
             return found;
         }
+        // Reads a process's program path with the limited query right, which standard-access setup still
+        // has for the same user's app when it runs as Administrator (reading its modules is refused).
+        public static string ProcessImagePath(Process process)
+        {
+            IntPtr handle = OpenProcess(ProcessQueryLimitedInformation, false, process.Id);
+            if (handle == IntPtr.Zero)
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error == 87) throw new InvalidOperationException("The process has exited.");
+                throw new System.ComponentModel.Win32Exception(error);
+            }
+            try
+            {
+                var buffer = new StringBuilder(32768); int size = buffer.Capacity;
+                if (!QueryFullProcessImageName(handle, 0, buffer, ref size)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                return buffer.ToString(0, size);
+            }
+            finally { CloseHandle(handle); }
+        }
+        private const uint ProcessQueryLimitedInformation = 0x1000;
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int processId);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
         public static bool CommandTargets(string command, string executable)
         {
             if (String.IsNullOrWhiteSpace(command)) return false;

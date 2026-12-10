@@ -16,8 +16,8 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("LAWMURF Tweaks Setup")]
 [assembly: AssemblyProduct("LAWMURF Tweaks")]
 [assembly: AssemblyCompany("LAWMURF")]
-[assembly: AssemblyVersion("2.1.1.0")]
-[assembly: AssemblyFileVersion("2.1.1.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 
 namespace Lawmurf.Setup
 {
@@ -51,6 +51,8 @@ namespace Lawmurf.Setup
                     catch (ArgumentException) { }
                     UninstallWorkerCleanup.Start(Assembly.GetExecutingAssembly().Location);
                 }
+                // Earlier uninstalls can leave their helper folder behind if it was locked; remove those that are safe to remove.
+                try { UninstallWorkerCleanup.SweepStale(Path.GetTempPath(), TimeSpan.FromHours(1)); } catch (Exception) { }
                 var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                 app.Run(new SetupWindow(payload, args.Contains("--uninstall-worker"))); return 0;
             }

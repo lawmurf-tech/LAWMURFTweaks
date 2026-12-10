@@ -103,7 +103,7 @@ namespace LawmurfTweaks
                     string availability = windowsSetting == null ? "" : WindowsSettingsTweaks.GetAvailability(windowsSetting);
                     if (windowsSetting != null) detail += "\n" + availability;
                     if (!String.IsNullOrEmpty(definition.SourceUrl)) detail += "\nSource: " + definition.SourceUrl;
-                    if (!String.IsNullOrEmpty(definition.ServiceName)) detail += "\n" + WindowsTweaks.GetServiceAvailability(definition.ServiceName) + " · Administrator access required.";
+                    if (!String.IsNullOrEmpty(definition.ServiceName)) detail += "\n" + ServiceTargets.Availability(definition.ServiceName) + " · Administrator access required.";
                     var check = new CheckBox { Content = T(definition.Title, 12, Text, true), IsChecked = definition.Read(decision.Options), IsEnabled = CanEditMode,
                         Tag = "mode-" + definition.Id, Margin = new Thickness(0, 2, 0, 3), ToolTip = detail };
                     System.Windows.Automation.AutomationProperties.SetName(check, definition.Title + " in " + BoostModes.Get(modeId).Name);

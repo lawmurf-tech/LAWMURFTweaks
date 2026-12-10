@@ -193,7 +193,7 @@
                     <Button x:Name="HideToTrayButton" Style="{StaticResource Nav}" Content="Run in background" ToolTip="Keep game detection running in the notification area"/>
                     <Button x:Name="DataFolderButton" Style="{StaticResource Nav}" Content="App data" ToolTip="Open your settings, recovery records and activity log"/>
                     <Button x:Name="ExitButton" Style="{StaticResource Nav}" Content="Exit app" ToolTip="Restore booster changes and exit"/>
-                    <TextBlock Text="v2.1.1" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
+                    <TextBlock Text="v2.2.0" FontSize="9" Foreground="#777777" Margin="15,10,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>

@@ -164,7 +164,12 @@ namespace LawmurfTweaks
             ApplyGameScheduling(targets, prefs.PrioritiseGame, prefs.PreventEfficiencyThrottling, report);
             IncludeGamingPolicies(gameIds, prefs, report);
             if (prefs.PauseUpdates) TryTweak("service", 0, "wuauserv", report);
-            foreach (string service in prefs.Services.Distinct(StringComparer.OrdinalIgnoreCase)) TryTweak("service", 0, service, report);
+            foreach (string selected in prefs.Services.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var names = ResolveService(selected);
+                if (names.Count == 0) { report.Add(ReportLabel("service", selected) + ": not installed; nothing to pause."); continue; }
+                foreach (string service in names) TryTweak("service", 0, service, report);
+            }
             IncludeBackgroundApps(prefs, gameIds, report, true);
             LastRamOptimization.Complete();
             if (LastRamOptimization.Requested) report.Add(LastRamOptimization.Message);
@@ -335,6 +340,9 @@ namespace LawmurfTweaks
                 }
             }
         }
+        // Updater groups expand to the vendor services installed on this PC. Fake platforms in tests receive the selected key unchanged.
+        private IList<string> ResolveService(string selected)
+        { return tweaks is WindowsTweaks ? ServiceTargets.Resolve(selected) : new List<string> { selected }; }
         private ITweakPlatform PlatformFor(string key) { return BackgroundResourceTweaks.IsKey(key) ? resourceTweaks : tweaks; }
         public void SetGameForeground(bool foreground)
         {
@@ -346,6 +354,15 @@ namespace LawmurfTweaks
                 try { input.SetFocus(change, foreground); }
                 catch (Exception e) { store.Log(change.Key + ": focus update skipped: " + e.Message); }
             }
+        }
+        // Activity names the service a line is about, e.g. "Windows Search indexing (WSearch)", not just "service".
+        internal static string ReportLabel(string key, string argument)
+        {
+            if (key != "service" || String.IsNullOrEmpty(argument)) return key;
+            var group = ServiceTargets.Find(argument);
+            if (group != null && group.IsGroup) return group.DisplayName;
+            string name = RecoveryRow.NameFor(key, argument);
+            return name.EndsWith("(" + argument + ")", StringComparison.OrdinalIgnoreCase) ? name : name + " (" + argument + ")";
         }
         private TweakChange TryTweak(string key, int pid, string argument, List<string> report, long expectedStartTicks = 0)
         {
@@ -365,7 +382,7 @@ namespace LawmurfTweaks
                 if (change == null)
                 {
                     SetRecovery(key, argument, pid, expectedStartTicks, RecoveryState.Skipped, "Already configured or not applicable.");
-                    report.Add(key + ": already configured or not applicable.");
+                    report.Add(ReportLabel(key, argument) + ": already configured or not applicable.");
                     return null;
                 }
                 if (key == "game-qos" && expectedStartTicks != 0 &&
@@ -394,11 +411,11 @@ namespace LawmurfTweaks
                         ? (change.Details == null || change.Details.Count == 0 ? "No change was applied." : String.Join(" ", change.Details))
                         : "Working-set trimming has no setting to restore.");
                     RemoveRecoveryRecord(Journal.Tweaks, change);
-                    if (change.NoChange) { report.Add(key + ": no action was needed; no restore scheduled."); return null; }
+                    if (change.NoChange) { report.Add(ReportLabel(key, change.Argument ?? argument) + ": no action was needed; no restore scheduled."); return null; }
                 }
                 if (key != "trim") SetRecovery(change, RecoveryState.PendingRestore);
                 bool focusControl = key == "sticky" || key == "filter" || key == "toggle" || key == "mouse-acceleration";
-                report.Add(key + (String.IsNullOrEmpty(argument) || (key == "power-session" || key == "game-qos") ? "" : " [" + argument + "]") + (focusControl ? ": session control ready; follows game focus." : ": applied."));
+                report.Add((key == "service" ? ReportLabel(key, change.Argument ?? argument) : key + (String.IsNullOrEmpty(argument) || (key == "power-session" || key == "game-qos") ? "" : " [" + argument + "]")) + (focusControl ? ": session control ready; follows game focus." : ": applied."));
                 return change;
             }
             catch (Exception error)
@@ -411,7 +428,7 @@ namespace LawmurfTweaks
                 }
                 if (change == null) SetRecovery(key, argument, pid, expectedStartTicks, RecoveryState.Skipped, reason, RecoveryRow.Failure(error));
                 else SetRecovery(change, journaled ? RecoveryState.PendingRestore : RecoveryState.Skipped, reason, journaled ? RecoveryReason.NotAttempted : RecoveryRow.Failure(error));
-                report.Add(key + (key == "trim" ? ": trim skipped or measurement unavailable; no reversible setting changed. " : journaled ? ": may have been partially applied; recovery record retained. " : ": skipped without changes. ") + reason);
+                report.Add(ReportLabel(key, argument) + (key == "trim" ? ": trim skipped or measurement unavailable; no reversible setting changed. " : journaled ? ": may have been partially applied; recovery record retained. " : ": skipped without changes. ") + reason);
                 return null;
             }
         }
@@ -564,12 +581,12 @@ namespace LawmurfTweaks
                     restoredBeforeSave.Remove(change);
                     if (change.Key == "power-session" && skipReason == null)
                         report.Add(change.WasAlreadyOriginal ? "Session power plan was already back to the original." : "Session power plan restored. The temporary copy was removed.");
-                    else report.Add(change.Key + (skipReason == null ? ": restore checked." : ": restore skipped. " + skipReason));
+                    else report.Add(ReportLabel(change.Key, change.Argument) + (skipReason == null ? ": restore checked." : ": restore skipped. " + skipReason));
                 }
                 catch (Exception error)
                 {
                     SetRecovery(change, RecoveryState.RetryAvailable, error.Message, savedAction ? RecoveryReason.Unknown : RecoveryRow.Failure(error));
-                    report.Add("Restore pending for " + change.Key + ": " + error.Message);
+                    report.Add("Restore pending for " + ReportLabel(change.Key, change.Argument) + ": " + error.Message);
                 }
                 finally { if (progress != null) progress(id, true); }
             }
@@ -794,10 +811,15 @@ namespace LawmurfTweaks
 
         public string SetAsideDamagedJournal() { return SetAsideDamagedJournal(SessionPlanChoice.None); }
 
+        // Set by Switch to Balanced when the leftover session plan's origin couldn't be verified, so the
+        // window can ask the user before deleting it. Cleared at the start of every set aside.
+        public Guid? UnverifiedSessionPlan { get; private set; }
+
         public string SetAsideDamagedJournal(SessionPlanChoice choice)
         {
             return WithRecoveryGate(() =>
             {
+                UnverifiedSessionPlan = null;
                 if (Active) throw new InvalidOperationException("Finish the current boost first.");
                 if (!store.Exists("boost-journal.json")) return "There is no recovery record to set aside.";
                 string path = store.FilePath("boost-journal.json");
@@ -829,7 +851,9 @@ namespace LawmurfTweaks
                 if (!IsCreatedSessionPlan(active.Value, saved, record))
                 {
                     ActivateBalanced();
-                    return "Switched to the Balanced power plan, as you chose. The previous plan was kept because its origin could not be verified.";
+                    UnverifiedSessionPlan = active.Value;
+                    return "Switched to the Balanced power plan, as you chose. The plan named \"" + GamingPowerTweaks.SessionPlanName + "\" (" + active.Value
+                        + ") was kept because its origin could not be verified.";
                 }
                 SwitchToBalancedAndRemoveSessionPlan(active.Value);
                 return "Switched to the Balanced power plan, as you chose. The temporary session plan was removed.";
@@ -875,6 +899,38 @@ namespace LawmurfTweaks
             }
             catch (InvalidDataException) { return false; }
             catch (RegexMatchTimeoutException) { return false; }
+        }
+
+        // Deletes a leftover session plan the app couldn't prove it created. Called only after the user
+        // confirms, and only for an inactive custom plan that still has the session plan's name.
+        public string DeleteUnverifiedSessionPlan(Guid plan)
+        {
+            return WithRecoveryGate(() =>
+            {
+                if (Active) throw new InvalidOperationException("Finish the current boost first.");
+                if (powerPlans == null) throw new InvalidOperationException("The power plan cannot be removed here. Delete it in Power Options.");
+                if (WindowsSystem.PowerName(plan.ToString()) != "Custom plan") throw new InvalidOperationException("Only a custom power plan can be removed.");
+                if (!powerPlans.Exists(plan))
+                {
+                    if (UnverifiedSessionPlan == plan) UnverifiedSessionPlan = null;
+                    return "The power plan was already removed.";
+                }
+                Guid active;
+                if (Guid.TryParse(system.GetPowerScheme(), out active) && active == plan)
+                    throw new InvalidOperationException("That power plan is active now, so it was kept. Switch to another plan first.");
+                var names = system as IPowerSchemeNames;
+                if (names == null || !IsNamedSessionPlan(names, plan))
+                    throw new InvalidOperationException("That power plan was renamed, so it was kept.");
+                Guid accepted;
+                if (Guid.TryParse(store.Read<string>(AcceptedPlanFile, () => null), out accepted) && accepted == plan)
+                    store.Delete(AcceptedPlanFile);
+                powerPlans.Delete(plan);
+                GamingPowerTweaks.ForgetCreatedPlan(store, plan);
+                if (UnverifiedSessionPlan == plan) UnverifiedSessionPlan = null;
+                string message = "Deleted the power plan named \"" + GamingPowerTweaks.SessionPlanName + "\" (" + plan + "), as you chose.";
+                store.Log(message);
+                return message;
+            }, () => { throw new TimeoutException(RecoveryBusyMessage); });
         }
 
         private void ActivateBalanced()

@@ -47,6 +47,52 @@ internal static class RecoveryPanelChecks
         RecoveryGateBlocksConcurrentWriters(check, store("recovery-gate-held"));
         ServiceRestoreTreatsPendingAsBusy(check);
         FinishedWordingMatchesOutcome(check);
+        AdministratorBannerBeforeBoost(check, store("administrator-banner"));
+        GamesDialogGpuChoice(check, store("games-gpu-choice"));
+    }
+
+    private static void GamesDialogGpuChoice(Action<bool, string> check, Storage store)
+    {
+        var app = new HiddenApp(store);
+        string id = app.AddGame("Example", @"C:\Games\Example\Game.exe");
+        app.SetGpuChoicePreview(false);
+        var dialog = app.OpenGamesDialog();
+        check(HiddenApp.FindIn(dialog, "game-gpu-" + id) == null, "the GPU choice is hidden on a PC with one graphics adapter");
+        app.SetGpuChoicePreview(true);
+        dialog = app.OpenGamesDialog();
+        var gpu = HiddenApp.FindIn(dialog, "game-gpu-" + id) as CheckBox;
+        check(gpu != null && gpu.IsChecked == false && AutomationProperties.GetName(gpu) == "Use the high-performance GPU for Example", "the Games dialog offers a named high-performance GPU choice per game");
+        gpu.IsChecked = true;
+        gpu = HiddenApp.FindIn(dialog, "game-gpu-" + id) as CheckBox;
+        check(gpu != null && gpu.IsChecked == true && store.Exists("gpu-preferences.json"), "ticking records the original value and stays ticked");
+        ((Button)HiddenApp.FindIn(dialog, "game-remove-" + id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(!store.Read<List<GpuPreferenceRecord>>("gpu-preferences.json", () => null).Any(), "removing the game puts its graphics preference back");
+        dialog.Close(); app.Window.Close();
+    }
+
+    private static void AdministratorBannerBeforeBoost(Action<bool, string> check, Storage store)
+    {
+        var app = new HiddenApp(store);
+        app.SetAdministratorPreview(false);
+        app.Navigate("Booster");
+        var title = app.Find("administrator-banner-title") as TextBlock;
+        check(app.Find("administrator-banner") != null && title != null && title.Text.Contains("need Administrator") && title.Text.Contains("Windows Search indexing")
+            && app.Find("administrator-restart") is Button, "without Administrator, the Booster page names the selected service controls and offers a restart");
+        app.Render("administrator-banner");
+        ((Button)app.Find("administrator-not-now")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        string dismissed = (string)app.Data.GetType().GetProperty("AdministratorPromptDismissed").GetValue(app.Data, null);
+        check(app.Find("administrator-banner") == null && dismissed != null && dismissed.Contains("service-WSearch"), "Not now hides the reminder for this selection");
+        app.Data.GetType().GetProperty("AdministratorPromptDismissed").SetValue(app.Data, "performance|older-selection", null);
+        app.Navigate("Booster");
+        check(app.Find("administrator-banner") != null, "the reminder returns when the selection it was hidden for changes");
+        app.SetAdministratorPreview(true);
+        app.Navigate("Booster");
+        check(app.Find("administrator-banner") == null, "no reminder when the app already runs as Administrator");
+        app.SetAdministratorPreview(false);
+        app.MarkBoostActive();
+        app.Navigate("Booster");
+        check(app.Find("administrator-banner") == null, "no reminder during a boost, so the permission prompt never interrupts a game");
+        app.Window.Close();
     }
 
     private static BoostService Service(Storage store, FakeRegistry registry)
@@ -765,6 +811,9 @@ internal static class RecoveryPanelChecks
         var restart = new TweakChange { Key = "service", Argument = "fixture-service" };
         check(WindowsTweaks.RestoreService(stopped, restart) == null && stopped.Starts == 1 && !restart.WasAlreadyOriginal,
             "a stopped service is started again");
+        var slow = new FakeService(System.ServiceProcess.ServiceControllerStatus.Stopped, null);
+        check(WindowsTweaks.RestoreService(slow, new TweakChange { Key = "service", Argument = "fixture-service" }) == null && slow.Starts == 1 && slow.Status == System.ServiceProcess.ServiceControllerStatus.StartPending,
+            "a stopped service that is still starting after our start request counts as restored");
     }
 
     private static void FinishedWordingMatchesOutcome(Action<bool, string> check)
@@ -892,6 +941,24 @@ internal static class RecoveryPanelChecks
         }
         public void ClearRun() { Set("recoveryRun", null); }
         public void SetAdministratorPreview(bool? value) { Set("administratorPreview", value); }
+        public object Data { get { return Get("data"); } }
+        public void SetGpuChoicePreview(bool? value) { Set("gpuChoicePreview", value); }
+        public string AddGame(string name, string executable)
+        {
+            var game = Activator.CreateInstance(type.Assembly.GetType("LawmurfTweaks.Game"));
+            string id = Guid.NewGuid().ToString("N");
+            game.GetType().GetProperty("Id").SetValue(game, id, null); game.GetType().GetProperty("Name").SetValue(game, name, null); game.GetType().GetProperty("Executable").SetValue(game, executable, null);
+            ((System.Collections.IList)Data.GetType().GetProperty("Games").GetValue(Data, null)).Add(game);
+            return id;
+        }
+        public Window OpenGamesDialog()
+        {
+            var dialog = Get("gamesDialog") as Window ?? new Window();
+            Set("gamesDialog", dialog);
+            type.GetMethod("RefreshGamesDialog", Private).Invoke(controller, null);
+            return dialog;
+        }
+        public static FrameworkElement FindIn(DependencyObject root, string tag) { return Logical(root).OfType<FrameworkElement>().FirstOrDefault(e => Equals(e.Tag, tag)); }
         public int Attention() { return (int)type.GetMethod("RecoveryAttention", Private).Invoke(controller, null); }
         public Button RecoveryNavButton() { return ((Dictionary<string, Button>)Get("nav"))["Recovery"]; }
         public IEnumerable<FrameworkElement> Elements() { return Logical(Host).OfType<FrameworkElement>(); }

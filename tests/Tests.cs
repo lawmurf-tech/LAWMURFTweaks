@@ -46,6 +46,8 @@ internal static class Tests
             GamingProcessChecks.Run(Check, Store);
             GamingPowerChecks.Run(Check, Store);
             LiveRegressionChecks.Run(Check, Store);
+            ServiceTargetChecks.Run(Check, Store);
+            GpuPreferenceChecks.Run(Check, Store);
             Console.WriteLine("\n" + checks + " checks passed. Fixtures and rendered views: " + root); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -66,8 +68,8 @@ internal static class Tests
     private static void CatalogChecks()
     {
         Check(TweakCatalog.Options.Count > 49 && TweakCatalog.Options.Select(o => o.Id).Distinct().Count() == TweakCatalog.Options.Count, "the gaming catalogue has distinct controls alongside its reviewed background app targets");
-        Check(TweakCatalog.Options.Count(o => o.Category == "Apps") == 49 && TweakCatalog.Options.Where(o => o.Category == "Services").Select(o => o.ServiceName).OrderBy(n => n).SequenceEqual(new[] { "DiagTrack", "WSearch" }), "the gaming catalogue retains 49 competing app targets and only the reviewed indexing/diagnostic service targets");
-        Check(TweakCatalog.Options.Where(o => o.Category == "Apps").Select(o => o.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 49, "app pause presets target 49 distinct canonical executable names");
+        Check(TweakCatalog.Options.Count(o => o.Category == "Apps") == 52 && TweakCatalog.Options.Where(o => o.Category == "Services").Select(o => o.ServiceName).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "BITS", "DiagTrack", "DoSvc", "WSearch", "updater-adobe", "updater-edge", "updater-google", "updater-mozilla" }), "the gaming catalogue has 52 competing app targets and only the reviewed service targets");
+        Check(TweakCatalog.Options.Where(o => o.Category == "Apps").Select(o => o.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 52, "app pause presets target 52 distinct canonical executable names");
         foreach (var option in TweakCatalog.Options)
         {
             var prefs = new Preferences(); foreach (var reset in TweakCatalog.Options) reset.Write(prefs, false);
@@ -181,6 +183,11 @@ internal static class Tests
         service.Start(new Preferences { HighPerformance = false, BlockWindowsKey = true }, new int[0], () => { });
         Check(!store.Exists("desktop-key-guard.off") && store.Exists("boost-journal.json"), "Game Desktop key guard is armed only for an active selected boost");
         service.Restore(); Check(store.Exists("desktop-key-guard.off") && !store.Exists("boost-journal.json"), "restore releases Game Desktop Windows-key blocking even while its game keeps running");
+        store = Store("named-service-lines"); platform = new FakeTweaks(store); service = new BoostService(store, new FakeSystem(), platform);
+        var started = service.Start(new Preferences { HighPerformance = false, Services = new List<string> { "WSearch" } }, new int[0], () => { });
+        var restored = service.Restore();
+        Check(started.Contains("Windows Search indexing (WSearch): applied.") && restored.Contains("Windows Search indexing (WSearch): restore checked.") && !started.Concat(restored).Any(l => l.StartsWith("service", StringComparison.Ordinal)),
+            "Activity names the service it paused and restored");
         store = Store("externally-stopped-service"); platform = new FakeTweaks(store) { ExternalServiceStop = true }; service = new BoostService(store, new FakeSystem(), platform);
         service.Start(new Preferences { HighPerformance = false, Services = new List<string> { "WSearch" } }, new int[0], () => { });
         Check(service.Journal.Tweaks.Count == 0, "service stopped before our stop request leaves no restart record");
@@ -199,6 +206,8 @@ internal static class Tests
             Throws<InvalidOperationException>(() => windows.Prepare(key, 0, null), "non-Cortex tweak rejected: " + key);
         Throws<InvalidOperationException>(() => windows.Prepare("service", 0, "WinDefend"), "security service cannot enter the booster service list");
         Check(!WindowsTweaks.AllowedServices.ContainsKey("Audiosrv") && !WindowsTweaks.AllowedServices.ContainsKey("vgc") && !WindowsTweaks.AllowedServices.ContainsKey("Dhcp"), "audio, anti-cheat and network services are excluded");
+        Check(BoostService.ReportLabel("service", "WSearch") == "Windows Search indexing (WSearch)" && BoostService.ReportLabel("service", "wuauserv") == "Pause automatic updates (wuauserv)"
+            && BoostService.ReportLabel("power-session", "x") == "power-session", "Activity skip lines name the service they are about");
         var properties = typeof(Preferences).GetProperties().Select(p => p.Name).ToList();
         Check(properties.Contains("PreventEfficiencyThrottling") && properties.Contains("GamingPowerTweaks") && !properties.Contains("DisableSecurity") && !properties.Contains("RealtimePriority"), "preferences expose reviewed gaming QoS and power controls without security-disable or realtime-priority switches");
     }

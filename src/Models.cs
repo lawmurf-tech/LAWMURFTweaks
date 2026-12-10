@@ -112,6 +112,8 @@ namespace LawmurfTweaks
         public List<string> KeepApps { get; set; }
         public Dictionary<string, ModeCustomization> ModeCustomizations { get; set; }
         public bool AutomaticGameProfiles { get; set; }
+        // The selection the user last answered "Not now" for on the Administrator banner; it shows again when that changes.
+        public string AdministratorPromptDismissed { get; set; }
         public Preferences Preferences { get; set; }
         public List<Game> Games { get; set; }
         public List<Session> Sessions { get; set; }

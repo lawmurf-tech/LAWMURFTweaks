@@ -1,3 +1,62 @@
+# Release checklist — 2.2.0
+
+Status: **final release build prepared 2026-12-10 from branch `claude/2.2.0-known-issues`, after RC1 (2026-12-09); live-tested except the items marked not done** (one Windows 11 PC, one NVIDIA GPU, Among Us as the test game; service tests with the app restarted as Administrator). Pushing and publishing are the project owner's decisions.
+
+## Automated
+
+- [x] `release.ps1`: **1,609 app checks and 102 installer checks** passed, and `verify-release.ps1` verified hashes, versions, the portable ZIP (now with `LICENSE`), source exclusions and the 8-file installer payload (2026-12-09).
+- [x] **Windows build and checks** passes on the pull request.
+
+## Live checks (Windows 11 test PC)
+
+Carried over from 2.1.x:
+
+- [x] A real game boost restores itself when the game closes: Among Us in Performance; Firefox and Wallpaper Engine paused, all resumed and the journal cleared when the game closed (2026-12-09).
+- [ ] PID reuse during a restore; the automatic restore retry; Stop tracking.
+- [ ] **Switch to Balanced**, including the new "Delete leftover power plan?" confirmation.
+- [x] The helper restores a boost after the app is ended abruptly: app process killed mid-boost; the helper resumed all 452 paused Firefox threads and cleared the journal within a second (2026-12-09).
+- [ ] Optional: Narrator reads the Recovery button and rows, and the new Administrator banner.
+
+New in 2.2.0:
+
+- [x] Without Administrator, the Booster page names the service controls: 2 in Open and Performance, 9 in Ultimate (with Windows Update and the four updaters) (2026-12-09).
+- [x] Activity names skipped services, e.g. "Windows Search indexing (WSearch): skipped without changes" (2026-12-09).
+- [x] **Restart as Administrator** relaunches elevated (UAC approved by the owner, 2026-12-09).
+- [x] Declining the prompt continues with standard access: the app stayed open, showed "Continuing with standard access" and logged the decline (RC1, 2026-12-10).
+- [ ] **Found:** after **Restart as Administrator**, updating fails with "A running LAWMURF process could not be verified". Standard-access setup can't inspect the elevated app, and the message doesn't say to exit it from the tray. **Fixed and re-tested live (2026-12-09):** standard-access setup couldn't read the elevated app's modules to confirm its path. It now uses the limited path query, and with the app running as Administrator it closed the app and updated (settings and 40 games kept). If it ever can't close the app, it says to choose Exit app.
+- [x] Updating with the fixed build after exiting the elevated app kept settings; on exit the app cleared the pending Windows Search record (2026-12-09).
+- [x] As Administrator in Performance: `WSearch` stopped during the game and running again when it closed; `DiagTrack`, already disabled, was left alone (Among Us, 2026-12-09).
+- [x] As Administrator in Ultimate (Among Us, 2026-12-09): `BITS` stopped during the game and running again afterwards. `wuauserv`, `DoSvc`, `DiagTrack` and the Edge, Google and Mozilla updaters weren't running and were left alone. Adobe was reported as not installed.
+- [x] **Found and fixed:** Windows Search took longer than 4 s to stop and to start. The boost reported an error, and the restore stayed pending with Search already running again. Now a stop or start that Windows has accepted counts as done (`9d7b6fd`). Re-tested with the fixed build (Ultimate, Among Us, 2026-12-09): `WSearch` and `BITS` stopped during the game, both running again afterwards, and nothing was left pending.
+- [x] `DoSvc` running at game start: stopped during the game, running again afterwards (RC1, Ultimate, as Administrator, 2026-12-10).
+- [x] `wuauserv` running during an update check: left running with "Windows servicing or a pending restart was detected; Windows Update left running." In 17 minutes it never ran while the update workers were idle (it stopped by itself first), so stopping and restarting `wuauserv` itself wasn't observed live. It uses the same stop and restart code as `WSearch`, `BITS` and `DoSvc`.
+- [x] **Limitation found:** during the update check, the app stopped `WSearch`, and Windows started it again about a second later (`SearchIndexer` started at 15:29:10). Restore found it running, which is correct, but Activity only said "applied". Known issue for the notes: pausing Windows Search may not stick while Windows is installing updates.
+- [x] An updater that is installed but not running changes nothing (Edge, Google, Mozilla); one that isn't installed is reported as not installed (Adobe) (2026-12-09).
+- [x] Wallpaper Engine is paused (28 of 28 threads) and resumed (2026-12-09).
+- [ ] Widgets and iCloud are paused and resumed (not running on the test PC).
+- [ ] On a PC with two GPUs: the GPU choice appears in Games, shows in Settings > System > Display > Graphics, and is put back on untick, game removal and uninstall.
+- [x] On a single-GPU PC it's hidden (RTX 4070 only, 2026-12-09).
+- [x] Upgrade from 2.1.1 keeps settings and tracked games and adds `LICENSE`: 40 tracked games kept, receipt lists 10 files including `LICENSE` (2026-12-09).
+- [x] Setup removes leftover `LawmurfTweaks-Uninstall-*` folders from earlier uninstalls: all 10 on the test PC were removed by the upgrade (2026-12-09).
+- [x] Uninstall with the app running as Administrator (RC1, 2026-12-10): setup closed the app; the app folder, shortcut, startup entry and Installed apps entry were removed; no `LawmurfTweaks-Uninstall-*` folder was left in `%TEMP%`; settings, 40 tracked games and the data folder were kept; all 23 existing Windows graphics preferences were unchanged (the app had set none).
+- [ ] Uninstall with the temporary folder deliberately locked (not tried).
+- [x] Reinstall after uninstall: RC1 files, settings and games kept; the app opened straight to the Booster page. **Wording issue (predates 2.2.0):** setup's last page still says "Open it to complete first-time setup" when kept settings already have setup completed.
+- [x] Benchmark (RC1, 2026-12-10, standard access): the FFXIV benchmark isn't installed on this PC, so 3DMark Time Spy was used, with 3DMark's own scores, one run each. Off 15,515 (GPU 17,462, CPU 9,508); Ultimate 15,585 (17,484, 9,649); Performance 15,673 (17,537, 9,784). Run in that order, and scores rose with each run, so warm-up may explain it: no meaningful difference. Each boost restored itself.
+- [ ] Benchmark compared with 2.1.1 (not done).
+- [x] **Problem found:** the FPS recorder can't follow Time Spy, which starts a new `3DMarkTimeSpy.exe` for each test, so recording failed after 4 seconds. The failure then showed a modal "Action could not be completed" box over the full-screen benchmark, which took focus: one run stalled in Graphics Test 1, and the next was rejected as "Windowed mode". Fixed after RC1: while a game runs and the app isn't the active window, a recording failure goes to the status line, Activity and the non-activating corner popup instead of a modal box (3 new checks; 1,612 app checks pass).
+- [ ] Live re-test of that fix (2026-12-10, fixed build over RC1, standard access, recording started from the app during a Time Spy run): **not exercised.** Both times, recording *started* after the Windows permission prompt was approved, so the failure path never ran.
+- [x] **Problem found in the re-test:** after the permission prompt closed, LAWMURF Tweaks stayed in front of the full-screen benchmark (seen every second for 40 s), and Time Spy hung in its demo both times. The tester couldn't close it and had to restart Windows. Starting a recording mid-game without Administrator, which needs the prompt, isn't safe with a full-screen game. Installed app and settings were put back to RC1 afterwards.
+- [x] Tried and dropped: handing focus back to the game after the prompt. A live check with a windowed test program showed the app is already in front when recording starts (as it is whenever recording is started from the app or its tray menu), so the change never ran. The hangs needed recording to be started behind a full-screen game, which only the test automation did. Listed in the notes as a known issue instead: start recording before going back into a full-screen game.
+- [x] Changing mode during a boost restored the old mode's changes and applied the new mode straight away, and closing the game restored it cleanly.
+- [ ] Optional: Windows 10 install, boost and restore smoke test.
+
+## Release
+
+- [x] Pre-release: RC1 notes, manifest status and hashes filled in; files copied to `releases\2.2.0\` (2026-12-09).
+- [x] Published the pre-release **LAWMURF Tweaks 2.2.0 RC1** from tag `v2.2.0-rc.1` (commit `7f7ce75`, **Windows build and checks** passed) on 2026-12-09, with the tested files uploaded by hand. The downloaded assets match `SHA256SUMS.txt`, and 2.1.1 stays the latest release.
+- [x] Final notes, `ReleaseDate` 2026-12-10 and manifest status set; release rebuilt with the recording-error fix (2026-12-10): `release.ps1` passed **1,612 app checks and 102 installer checks** and verified the packages; hashes put in the notes, then `release.ps1 -RefreshSourceOnly` rebuilt the source ZIP, hash list and manifest.
+- [ ] Merge the pull request, tag `v2.2.0` from main and publish with the files in `releases\2.2.0\`, on the owner's go-ahead.
+
 # Release checklist — 2.1.1 Recovery fixes
 
 Status: **unsigned release candidate, built from 8211c22 on 2026-12-09**. Pushing and publishing are the project owner's decisions.
