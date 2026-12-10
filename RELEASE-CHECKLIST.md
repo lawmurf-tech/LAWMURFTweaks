@@ -41,7 +41,10 @@ New in 2.2.0:
 - [x] Uninstall with the app running as Administrator (RC1, 2026-12-10): setup closed the app; the app folder, shortcut, startup entry and Installed apps entry were removed; no `LawmurfTweaks-Uninstall-*` folder was left in `%TEMP%`; settings, 40 tracked games and the data folder were kept; all 23 existing Windows graphics preferences were unchanged (the app had set none).
 - [ ] Uninstall with the temporary folder deliberately locked (not tried).
 - [x] Reinstall after uninstall: RC1 files, settings and games kept; the app opened straight to the Booster page. **Wording issue (predates 2.2.0):** setup's last page still says "Open it to complete first-time setup" when kept settings already have setup completed.
-- [ ] FFXIV benchmark: Off, Performance and Ultimate through the app's recorder, compared with 2.1.1. Report the result; promise no gain.
+- [x] Benchmark (RC1, 2026-12-10, standard access): the FFXIV benchmark isn't installed on this PC, so 3DMark Time Spy was used, with 3DMark's own scores, one run each. Off 15,515 (GPU 17,462, CPU 9,508); Ultimate 15,585 (17,484, 9,649); Performance 15,673 (17,537, 9,784). Run in that order, and scores rose with each run, so warm-up may explain it: no meaningful difference. Each boost restored itself.
+- [ ] Benchmark compared with 2.1.1 (not done).
+- [x] **Problem found:** the FPS recorder can't follow Time Spy, which starts a new `3DMarkTimeSpy.exe` for each test, so recording failed after 4 seconds. The failure then showed a modal "Action could not be completed" box over the full-screen benchmark, which took focus: one run stalled in Graphics Test 1, and the next was rejected as "Windowed mode". Known issue for the notes; candidate fix for the final release is a status message instead of a pop-up while a game is running.
+- [x] Changing mode during a boost restored the old mode's changes and applied the new mode straight away, and closing the game restored it cleanly.
 - [ ] Optional: Windows 10 install, boost and restore smoke test.
 
 ## Release

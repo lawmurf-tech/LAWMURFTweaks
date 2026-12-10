@@ -69,6 +69,7 @@ These are listed in `RELEASE-CHECKLIST.md`.
 - Service controls need the app to run as Administrator. Otherwise they're skipped without changes.
 - An updater's own schedule can start it again during a game. The app reports this and doesn't stop it again.
 - While Windows is installing updates, Windows can start Windows Search again soon after the app pauses it. The app leaves it running, but Activity still says the pause was applied. Windows Update itself is left running while Windows is servicing.
+- If recording can't start while a game is running full screen, the app shows its error box over the game. That takes focus from the game: in 3DMark it stalled one run and invalidated another. Benchmarks such as 3DMark Time Spy that start a new program for each test can't be recorded with the FPS recorder.
 - After uninstalling and reinstalling, setup's last page says "Open it to complete first-time setup" even when your kept settings already have it done. The app opens normally.
 - The app and installer aren't signed, so Windows SmartScreen may warn about an unknown publisher.
 
